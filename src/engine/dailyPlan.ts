@@ -1,4 +1,9 @@
-import { ALL_SCHEMAS, getExerciseById, getExercisesForSchema } from '../data/schemas';
+import {
+  ALL_SCHEMAS,
+  getDailyPoolForSchema,
+  getExerciseById,
+  isWorksheetExercise,
+} from '../data/schemas';
 import type { Exercise, ProgressState } from '../types/sql';
 
 const STORAGE_KEY = 'dbs1_sql_trainer_progress_v1';
@@ -52,7 +57,8 @@ function hashString(str: string): number {
 }
 
 /**
- * Generates today's daily training plan: 1 exercise for each of the 8 schemas.
+ * Generates today's daily training plan: 1 custom-authored practice exercise for each of the 8 schemas.
+ * Official Übungsblatt tasks are intentionally excluded so the daily 8 stay separate from the worksheets tab.
  * Shifts smoothly day-by-day so consecutive days do not repeat the same exercise.
  */
 export function getDailyPlan(dateKey = getTodayKey()): Exercise[] {
@@ -60,7 +66,7 @@ export function getDailyPlan(dateKey = getTodayKey()): Exercise[] {
   const daySerial = Math.floor(Date.UTC(y, (m || 1) - 1, d || 1) / 86_400_000);
 
   return ALL_SCHEMAS.map((schema, schemaIdx) => {
-    const list = getExercisesForSchema(schema.id);
+    const list = getDailyPoolForSchema(schema.id);
     const offset = hashString(schema.id) % list.length;
     const pickedIdx = (daySerial + offset + schemaIdx) % list.length;
     return list[pickedIdx];
@@ -70,7 +76,7 @@ export function getDailyPlan(dateKey = getTodayKey()): Exercise[] {
 /**
  * Resolves a user's daily plan from persisted frozen IDs when available so that adding
  * new exercises in future updates never mutates an already started/completed day.
- * Falls back per schema only if a legacy ID no longer exists.
+ * Replaces any legacy worksheet ID or removed ID with today's custom-authored daily exercise.
  */
 export function resolveDailyPlan(dateKey: string, frozenIds?: string[] | null): Exercise[] {
   const fallback = getDailyPlan(dateKey);
@@ -81,7 +87,7 @@ export function resolveDailyPlan(dateKey: string, frozenIds?: string[] | null): 
   const bySchema = new Map<string, Exercise>();
   for (const id of frozenIds) {
     const ex = getExerciseById(id);
-    if (ex && !bySchema.has(ex.schemaId)) {
+    if (ex && !isWorksheetExercise(ex) && !bySchema.has(ex.schemaId)) {
       bySchema.set(ex.schemaId, ex);
     }
   }

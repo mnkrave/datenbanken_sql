@@ -13,7 +13,8 @@ import {
 import { SCHEMA_MAP } from '../data/schemas';
 import { evaluateExercise, runSandboxQuery } from '../engine/evaluator';
 import { getPhysicalTables } from '../engine/pgEngine';
-import type { EvaluationResult, Exercise } from '../types/sql';
+import type { AmpelStatus, EvaluationResult, Exercise, PracticeList } from '../types/sql';
+import { AmpelToolbar } from './AmpelToolbar';
 import { FormulaBlock, MathText } from './MathText';
 import { ResultTable } from './ResultTable';
 import { SchemaExplorer } from './SchemaExplorer';
@@ -24,9 +25,18 @@ interface ExerciseWorkspaceProps {
   playlist: Exercise[];
   playlistLabel: string;
   solvedIds: Record<string, string>;
+  ampelStatus?: AmpelStatus;
+  lists: PracticeList[];
   draftSql: string;
   onDraftChange: (exerciseId: string, sql: string) => void;
   onSolved: (exerciseId: string) => void;
+  onSetAmpel: (exerciseId: string, status: AmpelStatus | null) => void;
+  onToggleListItem: (listId: string, exerciseId: string, present: boolean) => void;
+  onCreateList: (
+    name: string,
+    color: AmpelStatus,
+    initialExerciseId?: string
+  ) => Promise<void>;
   onSelectExercise: (exerciseId: string) => void;
   onBack: () => void;
 }
@@ -42,9 +52,14 @@ export function ExerciseWorkspace({
   playlist,
   playlistLabel,
   solvedIds,
+  ampelStatus,
+  lists,
   draftSql,
   onDraftChange,
   onSolved,
+  onSetAmpel,
+  onToggleListItem,
+  onCreateList,
   onSelectExercise,
   onBack,
 }: ExerciseWorkspaceProps) {
@@ -214,6 +229,15 @@ export function ExerciseWorkspace({
                 </li>
               ))}
             </ul>
+
+            <AmpelToolbar
+              exerciseId={exercise.id}
+              ampelStatus={ampelStatus}
+              lists={lists}
+              onSetAmpel={onSetAmpel}
+              onToggleListItem={onToggleListItem}
+              onCreateList={onCreateList}
+            />
           </section>
 
           <div style={{ marginBlockStart: '1rem' }}>

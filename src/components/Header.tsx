@@ -1,17 +1,29 @@
 import { useEffect } from 'react';
-import { CalendarCheck2, Database, FileText, Flame, Library, Moon, RotateCcw, Sun, Users } from 'lucide-react';
+import {
+  BookmarkCheck,
+  CalendarCheck2,
+  Database,
+  FileText,
+  Flame,
+  Library,
+  Moon,
+  RotateCcw,
+  Sun,
+  Users,
+} from 'lucide-react';
 import type { CloudSyncStatus } from '../lib/cloudSync';
 import { AuthControls } from './AuthControls';
 
-export type AppView = 'daily' | 'sheets' | 'catalog' | 'group' | 'workspace';
+export type AppView = 'daily' | 'sheets' | 'lists' | 'catalog' | 'group' | 'workspace';
 
 interface HeaderProps {
   view: AppView;
-  onNavigate: (view: 'daily' | 'sheets' | 'catalog' | 'group') => void;
+  onNavigate: (view: 'daily' | 'sheets' | 'lists' | 'catalog' | 'group') => void;
   dailySolvedCount: number;
   dailyTotalCount: number;
   sheetsSolvedCount: number;
   sheetsTotalCount: number;
+  reviewAlertCount: number;
   totalSolvedCount: number;
   totalExerciseCount: number;
   streak: number;
@@ -38,6 +50,7 @@ export function Header({
   dailyTotalCount,
   sheetsSolvedCount,
   sheetsTotalCount,
+  reviewAlertCount,
   totalSolvedCount,
   totalExerciseCount,
   streak,
@@ -125,6 +138,15 @@ export function Header({
           >
             <FileText size={16} aria-hidden="true" />
             Übungsblätter ({sheetsSolvedCount}/{sheetsTotalCount})
+          </button>
+          <button
+            type="button"
+            className="nav-pill"
+            aria-current={view === 'lists' ? 'page' : undefined}
+            onClick={() => onNavigate('lists')}
+          >
+            <BookmarkCheck size={16} aria-hidden="true" />
+            Listen &amp; Ampel{reviewAlertCount > 0 ? ` (${reviewAlertCount})` : ''}
           </button>
           <button
             type="button"

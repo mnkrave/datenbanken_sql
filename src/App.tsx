@@ -13,19 +13,55 @@ import {
   saveProgress,
 } from './engine/dailyPlan';
 import {
+  createCloudList,
+  deleteCloudList,
+  fetchUserLists,
   mergeLocalProgressToCloud,
   resetCloudProgress,
+  syncAmpelStatus,
   syncDraftToCloud,
   syncSolvedToCloud,
+  toggleCloudListItem,
+  updateCloudList,
   type CloudSyncStatus,
 } from './lib/cloudSync';
+import { AuthGate } from './components/AuthGate';
 import { ConfirmResetDialog } from './components/ConfirmResetDialog';
 import { DailyDashboard } from './components/DailyDashboard';
 import { ExerciseWorkspace } from './components/ExerciseWorkspace';
 import { GroupView } from './components/GroupView';
 import { Header, type AppView } from './components/Header';
+import { ListsView } from './components/ListsView';
 import { SheetsView } from './components/SheetsView';
-import type { Exercise, ProgressState } from './types/sql';
+import type { AmpelStatus, Exercise, ListsState, PracticeList, ProgressState } from './types/sql';
+
+const LISTS_STORAGE_KEY = 'dbs1_sql_trainer_lists_v1';
+
+function emptyListsState(): ListsState {
+  return { ampel: {}, lists: [] };
+}
+
+function loadLocalLists(): ListsState {
+  try {
+    const raw = localStorage.getItem(LISTS_STORAGE_KEY);
+    if (!raw) return emptyListsState();
+    const parsed = JSON.parse(raw) as Partial<ListsState>;
+    return {
+      ampel: parsed && typeof parsed.ampel === 'object' && parsed.ampel ? parsed.ampel : {},
+      lists: Array.isArray(parsed?.lists) ? parsed.lists : [],
+    };
+  } catch {
+    return emptyListsState();
+  }
+}
+
+function saveLocalLists(state: ListsState): void {
+  try {
+    localStorage.setItem(LISTS_STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 interface SyncApi {
   onSolve: (params: {
@@ -37,6 +73,15 @@ interface SyncApi {
   }) => void;
   onDraft: (params: { exerciseId: string; schemaId: string; sqlText: string }) => void;
   onReset: () => void;
+  onSetAmpel: (exerciseId: string, status: AmpelStatus | null) => Promise<void>;
+  onCreateList: (
+    name: string,
+    color: AmpelStatus,
+    initialExerciseId?: string
+  ) => Promise<PracticeList | null>;
+  onUpdateList: (listId: string, updates: { name?: string; color?: AmpelStatus }) => Promise<void>;
+  onToggleListItem: (listId: string, exerciseId: string, present: boolean) => Promise<void>;
+  onDeleteList: (listId: string) => Promise<void>;
 }
 
 interface ClerkSyncControllerProps {
@@ -44,6 +89,7 @@ interface ClerkSyncControllerProps {
   initialDailyIds: string[];
   syncApiRef: React.MutableRefObject<SyncApi | null>;
   onMerged: (merged: ProgressState, frozenIds: string[] | null) => void;
+  onListsLoaded: (listsState: ListsState) => void;
   onStatusChange: (status: CloudSyncStatus) => void;
   onSignedOut: () => void;
 }
@@ -53,6 +99,7 @@ function ClerkSyncController({
   initialDailyIds,
   syncApiRef,
   onMerged,
+  onListsLoaded,
   onStatusChange,
   onSignedOut,
 }: ClerkSyncControllerProps) {
@@ -105,6 +152,62 @@ function ClerkSyncController({
           .then(() => onStatusChange('synced'))
           .catch(() => onStatusChange('error'));
       },
+      onSetAmpel: async (exerciseId, status) => {
+        if (!isSignedInRef.current) return;
+        onStatusChange('syncing');
+        try {
+          await syncAmpelStatus(getTokenRef.current, exerciseId, status);
+          onStatusChange('synced');
+        } catch (err) {
+          onStatusChange('error');
+          throw err;
+        }
+      },
+      onCreateList: async (name, color, initialExerciseId) => {
+        if (!isSignedInRef.current) return null;
+        onStatusChange('syncing');
+        try {
+          const res = await createCloudList(getTokenRef.current, name, color, initialExerciseId);
+          onStatusChange('synced');
+          return res?.list ?? null;
+        } catch (err) {
+          onStatusChange('error');
+          throw err;
+        }
+      },
+      onUpdateList: async (listId, updates) => {
+        if (!isSignedInRef.current) return;
+        onStatusChange('syncing');
+        try {
+          await updateCloudList(getTokenRef.current, listId, updates);
+          onStatusChange('synced');
+        } catch (err) {
+          onStatusChange('error');
+          throw err;
+        }
+      },
+      onToggleListItem: async (listId, exerciseId, present) => {
+        if (!isSignedInRef.current) return;
+        onStatusChange('syncing');
+        try {
+          await toggleCloudListItem(getTokenRef.current, listId, exerciseId, present);
+          onStatusChange('synced');
+        } catch (err) {
+          onStatusChange('error');
+          throw err;
+        }
+      },
+      onDeleteList: async (listId) => {
+        if (!isSignedInRef.current) return;
+        onStatusChange('syncing');
+        try {
+          await deleteCloudList(getTokenRef.current, listId);
+          onStatusChange('synced');
+        } catch (err) {
+          onStatusChange('error');
+          throw err;
+        }
+      },
     };
 
     return () => {
@@ -131,17 +234,26 @@ function ClerkSyncController({
     let active = true;
     onStatusChange('syncing');
 
-    mergeLocalProgressToCloud(getTokenRef.current, loadProgress(), todayKey, initialDailyIds)
-      .then((res) => {
-        if (!active || !res) return;
-        const merged: ProgressState = {
-          solvedIds: res.solvedIds,
-          drafts: res.drafts,
-          activeDays: res.activeDays,
-          completedDailyDates: res.completedDailyDates,
-        };
-        saveProgress(merged);
-        onMerged(merged, res.dailySession);
+    Promise.all([
+      mergeLocalProgressToCloud(getTokenRef.current, loadProgress(), todayKey, initialDailyIds),
+      fetchUserLists(getTokenRef.current),
+    ])
+      .then(([progressRes, listsRes]) => {
+        if (!active) return;
+        if (progressRes) {
+          const merged: ProgressState = {
+            solvedIds: progressRes.solvedIds,
+            drafts: progressRes.drafts,
+            activeDays: progressRes.activeDays,
+            completedDailyDates: progressRes.completedDailyDates,
+          };
+          saveProgress(merged);
+          onMerged(merged, progressRes.dailySession);
+        }
+        if (listsRes) {
+          saveLocalLists(listsRes);
+          onListsLoaded(listsRes);
+        }
         onStatusChange('synced');
       })
       .catch(() => {
@@ -154,16 +266,26 @@ function ClerkSyncController({
     return () => {
       active = false;
     };
-  }, [isLoaded, isSignedIn, userId, todayKey, initialDailyIds, onMerged, onStatusChange, onSignedOut]);
+  }, [
+    isLoaded,
+    isSignedIn,
+    userId,
+    todayKey,
+    initialDailyIds,
+    onMerged,
+    onListsLoaded,
+    onStatusChange,
+    onSignedOut,
+  ]);
 
   return null;
 }
 
-interface AppProps {
-  clerkEnabled?: boolean;
+interface AppContentProps {
+  clerkEnabled: boolean;
 }
 
-export function App({ clerkEnabled = false }: AppProps) {
+function AppContent({ clerkEnabled }: AppContentProps) {
   const todayKey = useMemo(() => getTodayKey(), []);
   const [frozenDailyIds, setFrozenDailyIds] = useState<string[] | null>(null);
   const dailyPlan = useMemo(
@@ -180,11 +302,15 @@ export function App({ clerkEnabled = false }: AppProps) {
   const progressRef = useRef(progress);
   progressRef.current = progress;
 
+  const [listsState, setListsState] = useState<ListsState>(() =>
+    clerkEnabled ? emptyListsState() : loadLocalLists()
+  );
+
   const [syncStatus, setSyncStatus] = useState<CloudSyncStatus>('local');
   const syncApiRef = useRef<SyncApi | null>(null);
 
   const [view, setView] = useState<AppView>('daily');
-  const [returnView, setReturnView] = useState<'daily' | 'sheets' | 'catalog'>('daily');
+  const [returnView, setReturnView] = useState<'daily' | 'sheets' | 'lists' | 'catalog'>('daily');
   const [selectedSheet, setSelectedSheet] = useState<number | 'all'>('all');
   const [includeRaTasks, setIncludeRaTasks] = useState<boolean>(false);
   const [activeExerciseId, setActiveExerciseId] = useState<string>(dailyPlan[0].id);
@@ -197,6 +323,10 @@ export function App({ clerkEnabled = false }: AppProps) {
   const sheetsSolvedCount = officialSheetIds.filter((id) => Boolean(progress.solvedIds[id])).length;
   const totalSolvedCount = ALL_EXERCISES.filter((e) => Boolean(progress.solvedIds[e.id])).length;
   const streak = computeStreak(progress.activeDays, todayKey);
+  const reviewAlertCount = useMemo(
+    () => Object.values(listsState.ampel).filter((st) => st === 'red' || st === 'yellow').length,
+    [listsState.ampel]
+  );
 
   // Update <title> dynamically per accessibility guide
   useEffect(() => {
@@ -204,6 +334,8 @@ export function App({ clerkEnabled = false }: AppProps) {
       document.title = 'Tages-Training | DBS I · SQL-Trainer';
     } else if (view === 'sheets') {
       document.title = 'Übungsblätter | DBS I · SQL-Trainer';
+    } else if (view === 'lists') {
+      document.title = 'Listen & Ampel | DBS I · SQL-Trainer';
     } else if (view === 'catalog') {
       document.title = 'Alle 8 Schemas | DBS I · SQL-Trainer';
     } else if (view === 'group') {
@@ -221,10 +353,17 @@ export function App({ clerkEnabled = false }: AppProps) {
     }
   }).current;
 
+  const handleListsLoaded = useRef((loaded: ListsState) => {
+    setListsState(loaded);
+  }).current;
+
   const handleSignedOut = useRef(() => {
     const fresh = resetAllProgress();
     progressRef.current = fresh;
     setProgress(fresh);
+    const emptyLists = emptyListsState();
+    saveLocalLists(emptyLists);
+    setListsState(emptyLists);
     setFrozenDailyIds(null);
     setSyncStatus('local');
   }).current;
@@ -234,7 +373,7 @@ export function App({ clerkEnabled = false }: AppProps) {
     playlist: Exercise[],
     label: string
   ) => {
-    if (view === 'daily' || view === 'sheets' || view === 'catalog') {
+    if (view === 'daily' || view === 'sheets' || view === 'lists' || view === 'catalog') {
       setReturnView(view);
     }
     setActiveExerciseId(exerciseId);
@@ -244,7 +383,7 @@ export function App({ clerkEnabled = false }: AppProps) {
     window.scrollTo({ top: 0 });
   };
 
-  const handleNavigate = (target: 'daily' | 'sheets' | 'catalog' | 'group') => {
+  const handleNavigate = (target: 'daily' | 'sheets' | 'lists' | 'catalog' | 'group') => {
     setView(target);
     window.scrollTo({ top: 0 });
   };
@@ -278,6 +417,129 @@ export function App({ clerkEnabled = false }: AppProps) {
     });
   };
 
+  const handleSetAmpel = (exerciseId: string, status: AmpelStatus | null) => {
+    setListsState((prev) => {
+      const nextAmpel = { ...prev.ampel };
+      if (status === null) {
+        delete nextAmpel[exerciseId];
+      } else {
+        nextAmpel[exerciseId] = status;
+      }
+      const next = { ...prev, ampel: nextAmpel };
+      saveLocalLists(next);
+      return next;
+    });
+
+    if (clerkEnabled) {
+      syncApiRef.current?.onSetAmpel(exerciseId, status).catch(() => {
+        // Error reflected in syncStatus badge
+      });
+    }
+  };
+
+  const handleCreateList = async (
+    name: string,
+    color: AmpelStatus,
+    initialExerciseId?: string
+  ) => {
+    if (clerkEnabled && syncApiRef.current) {
+      const created = await syncApiRef.current.onCreateList(name, color, initialExerciseId);
+      if (created) {
+        setListsState((prev) => {
+          const next = { ...prev, lists: [created, ...prev.lists] };
+          saveLocalLists(next);
+          return next;
+        });
+      }
+      return;
+    }
+
+    const localList: PracticeList = {
+      id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      name,
+      color,
+      exerciseIds: initialExerciseId ? [initialExerciseId] : [],
+      createdAt: new Date().toISOString(),
+    };
+    setListsState((prev) => {
+      const next = { ...prev, lists: [localList, ...prev.lists] };
+      saveLocalLists(next);
+      return next;
+    });
+  };
+
+  const handleUpdateList = async (
+    listId: string,
+    updates: { name?: string; color?: AmpelStatus }
+  ) => {
+    setListsState((prev) => {
+      const next = {
+        ...prev,
+        lists: prev.lists.map((l) =>
+          l.id === listId
+            ? {
+                ...l,
+                name: updates.name ?? l.name,
+                color: updates.color ?? l.color,
+              }
+            : l
+        ),
+      };
+      saveLocalLists(next);
+      return next;
+    });
+
+    if (clerkEnabled) {
+      await syncApiRef.current?.onUpdateList(listId, updates).catch(() => {
+        // Error reflected in syncStatus badge
+      });
+    }
+  };
+
+  const handleToggleListItem = (listId: string, exerciseId: string, present: boolean) => {
+    setListsState((prev) => {
+      const next = {
+        ...prev,
+        lists: prev.lists.map((l) => {
+          if (l.id !== listId) return l;
+          const exists = l.exerciseIds.includes(exerciseId);
+          if (present && !exists) {
+            return { ...l, exerciseIds: [...l.exerciseIds, exerciseId] };
+          }
+          if (!present && exists) {
+            return { ...l, exerciseIds: l.exerciseIds.filter((id) => id !== exerciseId) };
+          }
+          return l;
+        }),
+      };
+      saveLocalLists(next);
+      return next;
+    });
+
+    if (clerkEnabled) {
+      syncApiRef.current?.onToggleListItem(listId, exerciseId, present).catch(() => {
+        // Error reflected in syncStatus badge
+      });
+    }
+  };
+
+  const handleDeleteList = async (listId: string) => {
+    setListsState((prev) => {
+      const next = {
+        ...prev,
+        lists: prev.lists.filter((l) => l.id !== listId),
+      };
+      saveLocalLists(next);
+      return next;
+    });
+
+    if (clerkEnabled) {
+      await syncApiRef.current?.onDeleteList(listId).catch(() => {
+        // Error reflected in syncStatus badge
+      });
+    }
+  };
+
   const handleResetClose = (confirmed: boolean) => {
     setResetDialogOpen(false);
     if (confirmed) {
@@ -296,6 +558,7 @@ export function App({ clerkEnabled = false }: AppProps) {
           initialDailyIds={initialDailyIds}
           syncApiRef={syncApiRef}
           onMerged={handleMerged}
+          onListsLoaded={handleListsLoaded}
           onStatusChange={setSyncStatus}
           onSignedOut={handleSignedOut}
         />
@@ -308,6 +571,7 @@ export function App({ clerkEnabled = false }: AppProps) {
         dailyTotalCount={dailyPlan.length}
         sheetsSolvedCount={sheetsSolvedCount}
         sheetsTotalCount={officialSheetIds.length}
+        reviewAlertCount={reviewAlertCount}
         totalSolvedCount={totalSolvedCount}
         totalExerciseCount={ALL_EXERCISES.length}
         streak={streak}
@@ -323,9 +587,14 @@ export function App({ clerkEnabled = false }: AppProps) {
             playlist={activePlaylist}
             playlistLabel={playlistLabel}
             solvedIds={progress.solvedIds}
+            ampelStatus={listsState.ampel[activeExercise.id]}
+            lists={listsState.lists}
             draftSql={progress.drafts[activeExercise.id] ?? activeExercise.starterSql ?? ''}
             onDraftChange={handleDraftChange}
             onSolved={handleSolved}
+            onSetAmpel={handleSetAmpel}
+            onToggleListItem={handleToggleListItem}
+            onCreateList={handleCreateList}
             onSelectExercise={(id) => {
               setActiveExerciseId(id);
               window.scrollTo({ top: 0 });
@@ -335,10 +604,23 @@ export function App({ clerkEnabled = false }: AppProps) {
         ) : view === 'sheets' ? (
           <SheetsView
             solvedIds={progress.solvedIds}
+            ampel={listsState.ampel}
             selectedSheet={selectedSheet}
             onSelectSheet={setSelectedSheet}
             includeRaTasks={includeRaTasks}
             onToggleRaTasks={setIncludeRaTasks}
+            onStartExercise={handleStartExercise}
+          />
+        ) : view === 'lists' ? (
+          <ListsView
+            ampel={listsState.ampel}
+            lists={listsState.lists}
+            solvedIds={progress.solvedIds}
+            onSetAmpel={handleSetAmpel}
+            onCreateList={handleCreateList}
+            onUpdateList={handleUpdateList}
+            onToggleListItem={handleToggleListItem}
+            onDeleteList={handleDeleteList}
             onStartExercise={handleStartExercise}
           />
         ) : view === 'group' ? (
@@ -354,6 +636,7 @@ export function App({ clerkEnabled = false }: AppProps) {
             todayKey={todayKey}
             dailyPlan={dailyPlan}
             solvedIds={progress.solvedIds}
+            ampel={listsState.ampel}
             onStartExercise={handleStartExercise}
           />
         )}
@@ -362,6 +645,31 @@ export function App({ clerkEnabled = false }: AppProps) {
       <ConfirmResetDialog open={resetDialogOpen} onClose={handleResetClose} />
     </div>
   );
+}
+
+function ClerkAuthGate() {
+  const { isLoaded, isSignedIn } = useAuth();
+
+  if (!isLoaded) {
+    return <AuthGate loading />;
+  }
+
+  if (!isSignedIn) {
+    return <AuthGate />;
+  }
+
+  return <AppContent clerkEnabled />;
+}
+
+interface AppProps {
+  clerkEnabled?: boolean;
+}
+
+export function App({ clerkEnabled = false }: AppProps) {
+  if (clerkEnabled) {
+    return <ClerkAuthGate />;
+  }
+  return <AppContent clerkEnabled={false} />;
 }
 
 export default App;

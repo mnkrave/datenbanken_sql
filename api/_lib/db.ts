@@ -89,6 +89,36 @@ export function ensureSchema(): Promise<void> {
           accepted_at TIMESTAMPTZ
         )
       `;
+
+      await sql`
+        CREATE TABLE IF NOT EXISTS user_exercise_ampel (
+          user_id TEXT NOT NULL,
+          exercise_id TEXT NOT NULL,
+          status TEXT NOT NULL CHECK (status IN ('red', 'yellow', 'green')),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          PRIMARY KEY (user_id, exercise_id)
+        )
+      `;
+
+      await sql`
+        CREATE TABLE IF NOT EXISTS user_exercise_lists (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          name TEXT NOT NULL,
+          color TEXT NOT NULL DEFAULT 'yellow' CHECK (color IN ('red', 'yellow', 'green')),
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `;
+
+      await sql`
+        CREATE TABLE IF NOT EXISTS user_exercise_list_items (
+          list_id TEXT NOT NULL REFERENCES user_exercise_lists(id) ON DELETE CASCADE,
+          exercise_id TEXT NOT NULL,
+          added_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          PRIMARY KEY (list_id, exercise_id)
+        )
+      `;
     })().catch((err) => {
       schemaReadyPromise = null;
       throw err;

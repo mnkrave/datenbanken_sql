@@ -1,9 +1,13 @@
 import {
   ALL_REGISTERED_EXERCISES,
+  ALL_SCHEMAS,
   ALL_SCHEMAS_WITH_EXTRAS,
+  getDailyPoolForSchema,
   getExerciseById,
+  isWorksheetExercise,
 } from '../src/data/schemas';
 import { WORKSHEETS } from '../src/data/sheets';
+import { getDailyPlan, resolveDailyPlan } from '../src/engine/dailyPlan';
 import { evaluateExercise } from '../src/engine/evaluator';
 import { getPhysicalTables } from '../src/engine/pgEngine';
 
@@ -120,6 +124,33 @@ async function main() {
     failed++;
   } else {
     console.log(`✓ Guard [${b72b.id}] rejects empty dummy query via extraTestCases`);
+  }
+
+  // Verify daily plan ONLY picks custom-authored (non-worksheet) exercises for all 8 schemas
+  console.log('\nVerifying custom-only Daily Plan pools...');
+  for (const schema of ALL_SCHEMAS) {
+    const pool = getDailyPoolForSchema(schema.id);
+    if (pool.length < 5) {
+      console.error(`✗ DAILY POOL TOO SMALL [${schema.id}]: only ${pool.length} custom exercises`);
+      failed++;
+    } else if (pool.some((e) => isWorksheetExercise(e))) {
+      console.error(`✗ DAILY POOL CONTAMINATED [${schema.id}]: contains worksheet exercise`);
+      failed++;
+    } else {
+      console.log(`✓ Daily pool [${schema.id.padEnd(11)}]: ${pool.length} custom non-worksheet exercises`);
+    }
+  }
+  const sampleDaily = getDailyPlan('2026-12-11');
+  if (sampleDaily.length !== 8 || sampleDaily.some((e) => isWorksheetExercise(e))) {
+    console.error('✗ DAILY PLAN FAIL: getDailyPlan returned wrong count or worksheet task');
+    failed++;
+  }
+  const resolvedWithLegacyWs = resolveDailyPlan('2026-12-11', ['terra-1-usa-nachbarn', 'uni-1-logik']);
+  if (resolvedWithLegacyWs.some((e) => isWorksheetExercise(e))) {
+    console.error('✗ DAILY PLAN FAIL: resolveDailyPlan kept a legacy worksheet ID');
+    failed++;
+  } else {
+    console.log('✓ Daily plan & legacy frozen-session filter exclude all Übungsblatt tasks');
   }
 
   console.log('');

@@ -1069,3 +1069,16 @@ export function getOfficialSheetExerciseIds(): string[] {
   }
   return [...seen];
 }
+
+/** Alle Aufgaben-IDs, die auf einem Übungsblatt vorkommen (inkl. RA/TK-Blattaufgaben) */
+export function getAllWorksheetExerciseIds(): Set<string> {
+  const seen = new Set<string>();
+  for (const sheet of WORKSHEETS) {
+    for (const task of sheet.tasks) {
+      for (const sub of task.subtasks) {
+        seen.add(sub.exerciseId);
+      }
+    }
+  }
+  return seen;
+}

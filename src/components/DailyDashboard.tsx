@@ -2,13 +2,15 @@ import { useMemo, useState } from 'react';
 import { ArrowRight, CalendarCheck2, CheckCircle2, Circle, Sparkles } from 'lucide-react';
 import { ALL_EXERCISES, ALL_SCHEMAS, SCHEMA_MAP, getExercisesForSchema } from '../data/schemas';
 import { formatGermanDate } from '../engine/dailyPlan';
-import type { Difficulty, Exercise, SchemaId } from '../types/sql';
+import type { AmpelStatus, Difficulty, Exercise, SchemaId } from '../types/sql';
+import { AmpelBadge } from './AmpelToolbar';
 
 interface DailyDashboardProps {
   mode: 'daily' | 'catalog';
   todayKey: string;
   dailyPlan: Exercise[];
   solvedIds: Record<string, string>;
+  ampel: Record<string, AmpelStatus>;
   onStartExercise: (exerciseId: string, playlist: Exercise[], playlistLabel: string) => void;
 }
 
@@ -23,6 +25,7 @@ export function DailyDashboard({
   todayKey,
   dailyPlan,
   solvedIds,
+  ampel,
   onStartExercise,
 }: DailyDashboardProps) {
   const [selectedSchema, setSelectedSchema] = useState<SchemaId | 'all'>('all');
@@ -54,9 +57,9 @@ export function DailyDashboard({
               Deine 8 SQL-Aufgaben für heute
             </h1>
             <p className="hero-desc">
-              Jeden Tag wartet eine rotierende Klausur-Übung pro zentralem Übungsblatt-Schema auf
-              dich. Deine Abfragen laufen direkt in einer echten PostgreSQL-Engine im Browser und
-              werden sofort auf Korrektheit geprüft.
+              Jeden Tag warten 8 eigens erstellte Klausur-Übungsaufgaben (1 pro zentralem Schema) —
+              komplett getrennt von den Original-Aufgaben im Tab „Übungsblätter“. Deine Abfragen
+              laufen direkt in PostgreSQL im Browser und werden sofort geprüft.
             </p>
           </div>
 
@@ -108,7 +111,10 @@ export function DailyDashboard({
                   <span className="schema-pill">
                     {index + 1}. {schema.shortTitle}
                   </span>
-                  <span className={difficultyBadgeClass(ex.difficulty)}>{ex.difficulty}</span>
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                    <AmpelBadge status={ampel[ex.id]} compact />
+                    <span className={difficultyBadgeClass(ex.difficulty)}>{ex.difficulty}</span>
+                  </div>
                 </div>
 
                 <h3 className="daily-card-title">{ex.title}</h3>
@@ -289,8 +295,11 @@ export function DailyDashboard({
                           )}
                           <span className="exercise-mini-name">{ex.title}</span>
                         </span>
-                        <span className={difficultyBadgeClass(ex.difficulty)}>
-                          {ex.difficulty}
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0 }}>
+                          <AmpelBadge status={ampel[ex.id]} compact />
+                          <span className={difficultyBadgeClass(ex.difficulty)}>
+                            {ex.difficulty}
+                          </span>
                         </span>
                       </button>
                     </li>

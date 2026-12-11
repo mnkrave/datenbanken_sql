@@ -10,11 +10,13 @@ import {
 } from 'lucide-react';
 import { SCHEMA_MAP, getExerciseById } from '../data/schemas';
 import { WORKSHEETS, getOfficialSheetExerciseIds } from '../data/sheets';
-import type { Difficulty, Exercise } from '../types/sql';
+import type { AmpelStatus, Difficulty, Exercise } from '../types/sql';
+import { AmpelBadge } from './AmpelToolbar';
 import { MathText } from './MathText';
 
 interface SheetsViewProps {
   solvedIds: Record<string, string>;
+  ampel: Record<string, AmpelStatus>;
   selectedSheet: number | 'all';
   onSelectSheet: (sheet: number | 'all') => void;
   includeRaTasks: boolean;
@@ -44,6 +46,7 @@ function buildPlaylist(ids: string[]): Exercise[] {
 
 export function SheetsView({
   solvedIds,
+  ampel,
   selectedSheet,
   onSelectSheet,
   includeRaTasks,
@@ -296,6 +299,7 @@ export function SheetsView({
                                 </span>
 
                                 <span className="sheet-subtask-right">
+                                  <AmpelBadge status={ampel[ex.id]} compact />
                                   {sub.kindBadge && (
                                     <span className="sheet-kind-badge">{sub.kindBadge}</span>
                                   )}

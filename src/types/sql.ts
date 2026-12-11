@@ -168,3 +168,18 @@ export interface ProgressState {
   /** Saved user SQL drafts keyed by exerciseId */
   drafts: Record<string, string>;
 }
+
+export type AmpelStatus = 'red' | 'yellow' | 'green';
+
+export interface PracticeList {
+  id: string;
+  name: string;
+  color: AmpelStatus;
+  exerciseIds: string[];
+  createdAt: string;
+}
+
+export interface ListsState {
+  ampel: Record<string, AmpelStatus>;
+  lists: PracticeList[];
+}

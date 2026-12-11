@@ -7,7 +7,11 @@ import { unternehmenSchema, unternehmenExercises } from './unternehmen';
 import { employeeSchema, employeeExercises } from './employee';
 import { ticketsSchema, ticketsExercises } from './tickets';
 import { betreuungSchema, betreuungExercises } from './betreuung';
-import { SHEET_EXTRA_SCHEMAS, SHEET_ONLY_EXERCISES } from '../sheets';
+import {
+  SHEET_EXTRA_SCHEMAS,
+  SHEET_ONLY_EXERCISES,
+  getAllWorksheetExerciseIds,
+} from '../sheets';
 
 /** Die 8 zentralen Klausur-Schemas (Basis für Tages-Training & Katalog) */
 export const ALL_SCHEMAS: SchemaDef[] = [
@@ -48,6 +52,24 @@ export const ALL_REGISTERED_EXERCISES: Exercise[] = [
   ...ALL_EXERCISES,
   ...SHEET_ONLY_EXERCISES,
 ];
+
+const WORKSHEET_EXERCISE_ID_SET = getAllWorksheetExerciseIds();
+
+/**
+ * Kennzeichnet alle Aufgaben, die direkt von den offiziellen Übungsblättern stammen.
+ * Diese erscheinen ausschließlich im Tab „Übungsblätter“ (und Katalog), NICHT in der Tagesliste.
+ */
+export function isWorksheetExercise(ex: Exercise): boolean {
+  return WORKSHEET_EXERCISE_ID_SET.has(ex.id) || ex.source.startsWith('Übungsblatt');
+}
+
+/**
+ * Liefert ausschließlich eigens erstellte Klausurtraining-Aufgaben für ein Schema
+ * (keine Original-Übungsblatt-Aufgaben) als Pool für das tägliche 8er-Training.
+ */
+export function getDailyPoolForSchema(schemaId: SchemaId): Exercise[] {
+  return ALL_EXERCISES.filter((e) => e.schemaId === schemaId && !isWorksheetExercise(e));
+}
 
 export function getExercisesForSchema(schemaId: SchemaId): Exercise[] {
   return ALL_REGISTERED_EXERCISES.filter((e) => e.schemaId === schemaId);

@@ -710,4 +710,245 @@ ORDER BY Rang ASC;`,
     solutionExplanation:
       'WICHTIGE PostgreSQL-Falle: Bei `ORDER BY Flaeche DESC` stehen `NULL`-Werte standardmäßig ZUERST! Erst `WHERE Flaeche IS NOT NULL` (oder `> 0`) liefert die Top 5 (Kysylkum & Karakum geteilt auf Rang 1, danach Libysche Wueste, Taklamakan, Rub al-Chali).',
   },
+  {
+    id: 'terra-custom-1-interkontinentale-laender',
+    schemaId: 'terra',
+    title: 'Länder auf mehreren Kontinenten',
+    source: 'Klausurtraining (Terra-DB)',
+    difficulty: 'Basis',
+    topics: ['JOIN', 'GROUP BY', 'HAVING', 'COUNT'],
+    prompt:
+      'Welche Länder liegen auf mehr als einem Kontinent? Geben Sie den Landesnamen und die Anzahl der Kontinente (`AnzahlKontinente`), auf denen das Land liegt, alphabetisch aufsteigend nach Landesnamen aus.',
+    expectedColumns: ['Name', 'AnzahlKontinente'],
+    orderMatters: true,
+    solutionSql: `SELECT l.Name, COUNT(*) AS AnzahlKontinente
+FROM Land l
+JOIN umfasst u ON l.L_ID = u.L_ID
+GROUP BY l.L_ID, l.Name
+HAVING COUNT(*) > 1
+ORDER BY l.Name ASC;`,
+    hints: [
+      'Verbinden Sie `Land` mit `umfasst` über `L_ID`.',
+      'Gruppieren Sie nach Land (`l.L_ID, l.Name`) und filtern Sie mit `HAVING COUNT(*) > 1`.',
+    ],
+    solutionExplanation:
+      'Da `(L_ID, K_ID)` Primärschlüssel von `umfasst` ist, zählt `COUNT(*)` je Land direkt die Kontinente → Aegypten (2), Sowjetunion (2) und Tuerkei (2).',
+  },
+  {
+    id: 'terra-custom-2-staedte-mehrere-flughaefen',
+    schemaId: 'terra',
+    title: 'Städte mit mehreren Flughäfen',
+    source: 'Klausurtraining (Terra-DB)',
+    difficulty: 'Basis',
+    topics: ['JOIN', 'GROUP BY', 'HAVING', 'COUNT'],
+    prompt:
+      'Welche Städte besitzen in der Terra-Datenbank mehr als einen Flughafen? Geben Sie den Stadtnamen und die Anzahl der Flughäfen (`AnzahlFlughaefen`) alphabetisch aufsteigend nach Stadtname aus.',
+    expectedColumns: ['Name', 'AnzahlFlughaefen'],
+    orderMatters: true,
+    solutionSql: `SELECT s.Name, COUNT(f.FH_ID) AS AnzahlFlughaefen
+FROM Stadt s
+JOIN Flughafen f ON s.S_ID = f.S_ID
+GROUP BY s.S_ID, s.Name
+HAVING COUNT(f.FH_ID) > 1
+ORDER BY s.Name ASC;`,
+    hints: [
+      'Verknüpfen Sie `Stadt` mit `Flughafen` über `S_ID`.',
+      'Nach dem Gruppieren (`GROUP BY s.S_ID, s.Name`) filtert `HAVING COUNT(*) > 1` die Großstädte mit mehreren Flughäfen.',
+    ],
+    solutionExplanation:
+      'Im Terra-Datensatz haben genau zwei Städte mehr als einen Flughafen: London (LGW, LHR) und New York (JFK, LGA).',
+  },
+  {
+    id: 'terra-custom-3-direktfluege-ab-fra',
+    schemaId: 'terra',
+    title: 'Direktflüge ab Flughafen FRA',
+    source: 'Klausurtraining (Terra-DB)',
+    difficulty: 'Basis',
+    topics: ['Self-Join', 'Multi-JOIN', 'ORDER BY'],
+    prompt:
+      'Geben Sie alle Direktflüge aus, die am Flughafen mit Code `\'FRA\'` starten. Ausgabe: `FlugNr`, Ziel-Flughafencode (`ZielCode`), Name der Zielstadt (`ZielStadt`) und `Preis`, sortiert aufsteigend nach `Preis` und bei gleichem Preis nach `FlugNr`.',
+    expectedColumns: ['FlugNr', 'ZielCode', 'ZielStadt', 'Preis'],
+    orderMatters: true,
+    solutionSql: `SELECT f.FlugNr, fh2.Code AS ZielCode, s2.Name AS ZielStadt, f.Preis
+FROM Flug f
+JOIN Flughafen fh1 ON f.AbflugFH_ID = fh1.FH_ID
+JOIN Flughafen fh2 ON f.AnkunftFH_ID = fh2.FH_ID
+JOIN Stadt s2 ON fh2.S_ID = s2.S_ID
+WHERE fh1.Code = 'FRA'
+ORDER BY f.Preis ASC, f.FlugNr ASC;`,
+    hints: [
+      'Sie müssen die Tabelle `Flughafen` zweimal mit unterschiedlichen Aliasen einbinden — einmal für `AbflugFH_ID` und einmal für `AnkunftFH_ID`.',
+      'Die Zielstadt erhalten Sie über `fh2.S_ID = s2.S_ID`.',
+    ],
+    solutionExplanation:
+      'Übt den doppelten Join derselben Lookup-Tabelle (`Flughafen fh1` und `fh2`). Ab Frankfurt starten 8 Direktflüge, beginnend mit LH0333 nach Paris (ORY, 270.00).',
+  },
+  {
+    id: 'terra-custom-4-fluesse-in-see',
+    schemaId: 'terra',
+    title: 'Flüsse, die in einen See münden (Generalisierung)',
+    source: 'Klausurtraining (Terra-DB)',
+    difficulty: 'Mittel',
+    topics: ['Generalisierung', 'Self-Join', 'ORDER BY'],
+    prompt:
+      'Welche Flüsse münden direkt in einen See? Geben Sie den Namen des Flusses (`Fluss`) und den Namen des Sees (`See`) alphabetisch aufsteigend nach Flussname und Seename aus.',
+    expectedColumns: ['Fluss', 'See'],
+    orderMatters: true,
+    solutionSql: `SELECT g1.Name AS Fluss, g2.Name AS See
+FROM Fluss f
+JOIN muendet m ON f.G_ID = m.G_ID
+JOIN See s ON m.Muendung_G_ID = s.G_ID
+JOIN Gewaesser g1 ON g1.G_ID = f.G_ID
+JOIN Gewaesser g2 ON g2.G_ID = s.G_ID
+ORDER BY g1.Name ASC, g2.Name ASC;`,
+    hints: [
+      'Prüfen Sie über `Fluss` (`m.G_ID = f.G_ID`) und `See` (`m.Muendung_G_ID = s.G_ID`), dass Quelle ein Fluss und Ziel ein See ist.',
+      'Da die Namen im Obertyp `Gewaesser` stehen, brauchen Sie `Gewaesser` zweimal (z. B. `g1` für den Fluss und `g2` für den See).',
+    ],
+    solutionExplanation:
+      'Typische Generalisierungs-Abfrage auf TerraDB: `Gewaesser` wird zweimal gejoint, um sowohl den Fluss- als auch den Seenamen aufzulösen (z. B. Rhein → Bodensee, Wolga → Kaspisches Meer).',
+  },
+  {
+    id: 'terra-custom-5-binnenlaender-europa',
+    schemaId: 'terra',
+    title: 'Europäische Binnenländer (ohne Meerzugang)',
+    source: 'Klausurtraining (Terra-DB)',
+    difficulty: 'Mittel',
+    topics: ['Anti-Join', 'NOT EXISTS', 'Generalisierung'],
+    prompt:
+      'Geben Sie die Namen aller europäischen Länder (`Kontinent.Name = \'Europa\'`) aus, deren Landesteile an keinem `Meer` liegen (über `Landesteil` → `geo_Gewaesser` → `Meer`). Sortieren Sie alphabetisch aufsteigend nach Landesnamen.',
+    expectedColumns: ['Name'],
+    orderMatters: true,
+    requiresDistinct: true,
+    solutionSql: `SELECT l.Name
+FROM Land l
+JOIN umfasst u ON l.L_ID = u.L_ID
+JOIN Kontinent k ON u.K_ID = k.K_ID
+WHERE k.Name = 'Europa'
+  AND NOT EXISTS (
+    SELECT 1
+    FROM Landesteil lt
+    JOIN geo_Gewaesser gg ON gg.LT_ID = lt.LT_ID
+    JOIN Meer m ON m.G_ID = gg.G_ID
+    WHERE lt.L_ID = l.L_ID
+  )
+ORDER BY l.Name ASC;`,
+    alternativeSolutions: [
+      `SELECT l.Name
+FROM Land l
+JOIN umfasst u ON l.L_ID = u.L_ID
+JOIN Kontinent k ON u.K_ID = k.K_ID
+WHERE k.Name = 'Europa'
+EXCEPT
+SELECT l.Name
+FROM Land l
+JOIN Landesteil lt ON lt.L_ID = l.L_ID
+JOIN geo_Gewaesser gg ON gg.LT_ID = lt.LT_ID
+JOIN Meer m ON m.G_ID = gg.G_ID
+ORDER BY Name ASC;`,
+    ],
+    hints: [
+      'Schränken Sie zuerst über `Land` → `umfasst` → `Kontinent` auf `\'Europa\'` ein.',
+      'Schließen Sie mit `NOT EXISTS` (oder `EXCEPT`) alle Länder aus, für die über `Landesteil` → `geo_Gewaesser` → `Meer` ein Meer-Eintrag existiert.',
+    ],
+    solutionExplanation:
+      'Verbindet Kontinent-Filterung mit einem mehrstufigen Anti-Join über die Untertyp-Tabelle `Meer`. Liefert 9 europäische Binnenstaaten (u. a. Oesterreich, Schweiz, Ungarn).',
+  },
+  {
+    id: 'terra-custom-6-guenstigster-flug-pro-ziel',
+    schemaId: 'terra',
+    title: 'Günstigster Flugpreis & Fluganzahl pro Zielflughafen',
+    source: 'Klausurtraining (Terra-DB)',
+    difficulty: 'Mittel',
+    topics: ['JOIN', 'GROUP BY', 'MIN', 'COUNT', 'ORDER BY'],
+    prompt:
+      'Bestimmen Sie für jeden Zielflughafen (der mindestens einmal angeflogen wird) dessen `Code`, den günstigsten Preis eines ankommenden Fluges (`MinPreis`) sowie die Anzahl der ankommenden Flüge (`AnzahlFluege`). Sortieren Sie aufsteigend nach `MinPreis` und bei Gleichstand alphabetisch nach `Code`.',
+    expectedColumns: ['Code', 'MinPreis', 'AnzahlFluege'],
+    orderMatters: true,
+    solutionSql: `SELECT fh.Code, MIN(f.Preis) AS MinPreis, COUNT(*) AS AnzahlFluege
+FROM Flug f
+JOIN Flughafen fh ON f.AnkunftFH_ID = fh.FH_ID
+GROUP BY fh.FH_ID, fh.Code
+ORDER BY MinPreis ASC, fh.Code ASC;`,
+    hints: [
+      'Achten Sie darauf, `Flug.AnkunftFH_ID` (nicht `AbflugFH_ID`) mit `Flughafen.FH_ID` zu verbinden.',
+      'Gruppieren Sie nach `fh.FH_ID, fh.Code` und nutzen Sie `MIN(f.Preis)` sowie `COUNT(*)`.',
+    ],
+    solutionExplanation:
+      'Liefert alle 10 angeflogenen Flughäfen mit ihrem günstigsten Ticketpreis; LHR und ORY teilen sich mit 250.00 den ersten Platz (alphabetisch nach `Code` aufgelöst).',
+  },
+  {
+    id: 'terra-custom-7-rekursive-zufluesse-nil',
+    schemaId: 'terra',
+    title: 'Alle direkten und indirekten Zuflüsse des Nil (Rekursion)',
+    source: 'Klausurtraining (Terra-DB)',
+    difficulty: 'Klausurniveau',
+    topics: ['WITH RECURSIVE', 'Hierarchie', 'JOIN'],
+    prompt:
+      'Ermitteln Sie mithilfe von `WITH RECURSIVE` und der Tabelle `muendet(G_ID, Muendung_G_ID)` die Namen aller Gewässer (Flüsse), die direkt oder indirekt über beliebig viele Zwischenflüsse in den `\'Nil\'` münden (ohne den Nil selbst). Sortieren Sie alphabetisch aufsteigend nach Name.',
+    expectedColumns: ['Name'],
+    orderMatters: true,
+    requiresDistinct: true,
+    solutionSql: `WITH RECURSIVE Zufluss(G_ID) AS (
+  SELECT m.G_ID
+  FROM muendet m
+  JOIN Gewaesser g ON m.Muendung_G_ID = g.G_ID
+  WHERE g.Name = 'Nil'
+  UNION
+  SELECT m.G_ID
+  FROM muendet m
+  JOIN Zufluss z ON m.Muendung_G_ID = z.G_ID
+)
+SELECT g.Name
+FROM Zufluss z
+JOIN Gewaesser g ON z.G_ID = g.G_ID
+ORDER BY g.Name ASC;`,
+    hints: [
+      'Basisfall: Alle `m.G_ID`, deren `m.Muendung_G_ID` die `G_ID` des Gewässers `\'Nil\'` ist.',
+      'Rekursionsschritt: Finde weitere `m.G_ID`, die in ein bereits gefundenes Gewässer `z.G_ID` münden (`m.Muendung_G_ID = z.G_ID`). Mit `UNION` werden Duplikate und Zyklen vermieden.',
+    ],
+    solutionExplanation:
+      'Klassische lineare Rekursion entgegen der Flussrichtung (über bis zu 3 Ebenen, z. B. über Weisser Nil und Bahr el-Gasal). Liefert insgesamt 8 direkte und indirekte Zuflüsse des Nil.',
+  },
+  {
+    id: 'terra-custom-8-hoechster-berg-pro-kontinent',
+    schemaId: 'terra',
+    title: 'Höchster Berg pro Kontinent (Window Function)',
+    source: 'Klausurtraining (Terra-DB)',
+    difficulty: 'Klausurniveau',
+    topics: ['Window Function', 'PARTITION BY', 'WITH / CTE', 'NULL-Filter'],
+    prompt:
+      'Bestimmen Sie für jeden Kontinent den höchsten Berg mit bekannter Höhe (`Berg.Hoehe IS NOT NULL`). Betrachten Sie dabei nur Länder, die zu mindestens 50 % auf dem jeweiligen Kontinent liegen (`umfasst.Prozent >= 50`). Geben Sie `Kontinent`, `Berg` und `Hoehe` absteigend nach `Hoehe` aus.',
+    expectedColumns: ['Kontinent', 'Berg', 'Hoehe'],
+    orderMatters: true,
+    orderColumns: [{ index: 2, dir: 'desc' }],
+    solutionSql: `WITH KontinentBerge AS (
+  SELECT DISTINCT k.K_ID, k.Name AS Kontinent, b.B_ID, b.Name AS Berg, b.Hoehe
+  FROM Kontinent k
+  JOIN umfasst u ON u.K_ID = k.K_ID
+  JOIN Landesteil lt ON lt.L_ID = u.L_ID
+  JOIN geo_Berg gb ON gb.LT_ID = lt.LT_ID
+  JOIN Berg b ON b.B_ID = gb.B_ID
+  WHERE u.Prozent >= 50
+    AND b.Hoehe IS NOT NULL
+),
+Ranked AS (
+  SELECT
+    Kontinent,
+    Berg,
+    Hoehe,
+    RANK() OVER (PARTITION BY K_ID ORDER BY Hoehe DESC) AS rk
+  FROM KontinentBerge
+)
+SELECT Kontinent, Berg, Hoehe
+FROM Ranked
+WHERE rk = 1
+ORDER BY Hoehe DESC;`,
+    hints: [
+      'Vergessen Sie `b.Hoehe IS NOT NULL` nicht — sonst gewinnt in PostgreSQL bei `ORDER BY Hoehe DESC` ein Berg mit `NULL`-Höhe (`NULLS FIRST`)!',
+      'Deduplizieren Sie `(K_ID, B_ID)` vor `RANK() OVER (PARTITION BY K_ID ORDER BY Hoehe DESC)` oder nutzen Sie eine korrelierte `MAX(Hoehe)`-Unterabfrage.',
+    ],
+    solutionExplanation:
+      'Kombiniert 5-Wege-Join, `NULL`-Falle bei `ORDER BY DESC` und `RANK() OVER (PARTITION BY ...)`. Liefert die höchsten Gipfel aller 5 Kontinente (Mount Everest, Aconcagua, Kilimanscharo, Montblanc, Mount Kosciuszko / Puncak Jaya je nach Datensatz).',
+  },
 ];

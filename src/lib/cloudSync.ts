@@ -1,4 +1,4 @@
-import type { ProgressState } from '../types/sql';
+import type { AmpelStatus, ListsState, PracticeList, ProgressState } from '../types/sql';
 
 export type CloudSyncStatus = 'local' | 'syncing' | 'synced' | 'error';
 
@@ -177,5 +177,87 @@ export async function removeGroupMember(
     path: '/api/group',
     method: 'DELETE',
     body: JSON.stringify({ action: 'remove_member', targetUserId }),
+  });
+}
+
+export async function fetchUserLists(getToken: GetTokenFn): Promise<ListsState | null> {
+  return authedRequest<ListsState>(getToken, {
+    path: '/api/lists',
+    method: 'GET',
+  });
+}
+
+export async function syncAmpelStatus(
+  getToken: GetTokenFn,
+  exerciseId: string,
+  status: AmpelStatus | null
+): Promise<void> {
+  await authedRequest(getToken, {
+    path: '/api/lists',
+    method: 'POST',
+    body: JSON.stringify({ action: 'set_ampel', exerciseId, status }),
+  });
+}
+
+export async function createCloudList(
+  getToken: GetTokenFn,
+  name: string,
+  color: AmpelStatus,
+  initialExerciseId?: string
+): Promise<{ list: PracticeList } | null> {
+  return authedRequest<{ list: PracticeList }>(getToken, {
+    path: '/api/lists',
+    method: 'POST',
+    body: JSON.stringify({
+      action: 'create_list',
+      name,
+      color,
+      initialExerciseId,
+    }),
+  });
+}
+
+export async function updateCloudList(
+  getToken: GetTokenFn,
+  listId: string,
+  updates: { name?: string; color?: AmpelStatus }
+): Promise<void> {
+  await authedRequest(getToken, {
+    path: '/api/lists',
+    method: 'POST',
+    body: JSON.stringify({
+      action: 'update_list',
+      listId,
+      ...updates,
+    }),
+  });
+}
+
+export async function toggleCloudListItem(
+  getToken: GetTokenFn,
+  listId: string,
+  exerciseId: string,
+  present: boolean
+): Promise<void> {
+  await authedRequest(getToken, {
+    path: '/api/lists',
+    method: 'POST',
+    body: JSON.stringify({
+      action: 'toggle_item',
+      listId,
+      exerciseId,
+      present,
+    }),
+  });
+}
+
+export async function deleteCloudList(
+  getToken: GetTokenFn,
+  listId: string
+): Promise<void> {
+  await authedRequest(getToken, {
+    path: '/api/lists',
+    method: 'DELETE',
+    body: JSON.stringify({ listId }),
   });
 }
