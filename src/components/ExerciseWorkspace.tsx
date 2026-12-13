@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
@@ -240,7 +241,7 @@ export function ExerciseWorkspace({
             <details>
               <summary>
                 <Lightbulb size={15} aria-hidden="true" />
-                Hinweise &amp; Konzepte ({exercise.hints.length})
+                Tipps &amp; Hinweise ({exercise.hints.length + schema.examNotes.length})
               </summary>
               <div className="details-body">
                 {exercise.topics.length > 0 && (
@@ -271,6 +272,19 @@ export function ExerciseWorkspace({
                     </li>
                   ))}
                 </ol>
+                {schema.examNotes.length > 0 && (
+                  <div className="exam-note-box" style={{ marginBlockStart: '0.85rem', marginBlockEnd: 0 }}>
+                    <div className="exam-note-title">
+                      <AlertTriangle size={15} aria-hidden="true" />
+                      Klausur-Hinweise &amp; Besonderheiten ({schema.shortTitle})
+                    </div>
+                    <ul>
+                      {schema.examNotes.map((note, idx) => (
+                        <li key={idx}>{note}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </div>
             </details>
 

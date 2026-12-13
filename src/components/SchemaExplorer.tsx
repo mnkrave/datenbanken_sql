@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, Table2 } from 'lucide-react';
+import { Table2 } from 'lucide-react';
 import { getPhysicalTables, getTablePreview } from '../engine/pgEngine';
 import type { QueryResult, SchemaDef } from '../types/sql';
 import { ResultTable } from './ResultTable';
@@ -107,24 +107,6 @@ export function SchemaExplorer({ schema }: SchemaExplorerProps) {
           </p>
         </div>
       </details>
-
-      {schema.examNotes.length > 0 && (
-        <details>
-          <summary>
-            <AlertTriangle size={15} aria-hidden="true" />
-            Schema-Hinweise &amp; typische Fallen ({schema.examNotes.length})
-          </summary>
-          <div className="details-body">
-            <div className="exam-note-box" style={{ margin: 0 }}>
-              <ul>
-                {schema.examNotes.map((note, idx) => (
-                  <li key={idx}>{note}</li>
-                ))}
-              </ul>
-            </div>
-          </div>
-        </details>
-      )}
 
       <details>
         <summary>
