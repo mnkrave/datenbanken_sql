@@ -57,9 +57,9 @@ export function DailyDashboard({
               Deine 8 SQL-Aufgaben für heute
             </h1>
             <p className="hero-desc">
-              Jeden Tag warten 8 eigens erstellte Klausur-Übungsaufgaben (1 pro zentralem Schema) —
-              komplett getrennt von den Original-Aufgaben im Tab „Übungsblätter“. Deine Abfragen
-              laufen direkt in PostgreSQL im Browser und werden sofort geprüft.
+              Jeden Tag warten 8 neue, noch ungelöste Klausur-Übungsaufgaben (1 pro zentralem
+              Schema) — komplett getrennt von den Übungsblättern. Bereits an früheren Tagen gelöste
+              Aufgaben werden automatisch übersprungen.
             </p>
           </div>
 

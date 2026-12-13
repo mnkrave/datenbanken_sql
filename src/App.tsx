@@ -301,19 +301,20 @@ interface AppContentProps {
 function AppContent({ clerkEnabled }: AppContentProps) {
   const todayKey = useMemo(() => getTodayKey(), []);
   const [frozenDailyIds, setFrozenDailyIds] = useState<string[] | null>(null);
-  const dailyPlan = useMemo(
-    () => resolveDailyPlan(todayKey, frozenDailyIds),
-    [todayKey, frozenDailyIds]
-  );
-  const initialDailyIds = useMemo(
-    () => resolveDailyPlan(todayKey, null).map((e) => e.id),
-    [todayKey]
-  );
   const officialSheetIds = useMemo(() => getOfficialSheetExerciseIds(), []);
 
   const [progress, setProgress] = useState<ProgressState>(() => loadProgress());
   const progressRef = useRef(progress);
   progressRef.current = progress;
+
+  const dailyPlan = useMemo(
+    () => resolveDailyPlan(todayKey, frozenDailyIds, progress.solvedIds),
+    [todayKey, frozenDailyIds, progress.solvedIds]
+  );
+  const initialDailyIds = useMemo(
+    () => resolveDailyPlan(todayKey, null, loadProgress().solvedIds).map((e) => e.id),
+    [todayKey]
+  );
 
   const [listsState, setListsState] = useState<ListsState>(() =>
     clerkEnabled ? emptyListsState() : loadLocalLists()

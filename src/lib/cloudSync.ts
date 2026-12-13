@@ -17,6 +17,7 @@ export interface GroupMemberProgress {
   avatarUrl: string | null;
   role: 'admin' | 'member';
   solvedIds: string[];
+  solvedDates?: Record<string, string>;
   activeDays: string[];
   lastActiveDate: string | null;
 }

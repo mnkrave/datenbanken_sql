@@ -97,6 +97,7 @@ export async function GET(request: Request): Promise<Response> {
     ]);
 
     const solvedByUser = new Map<string, string[]>();
+    const solvedDatesByUser = new Map<string, Record<string, string>>();
     const lastSolvedByUser = new Map<string, string>();
     for (const row of progressRows) {
       const uid = String(row.user_id);
@@ -105,8 +106,13 @@ export async function GET(request: Request): Promise<Response> {
       const list = solvedByUser.get(uid) ?? [];
       list.push(exId);
       solvedByUser.set(uid, list);
-      if (sd && (!lastSolvedByUser.has(uid) || sd > lastSolvedByUser.get(uid)!)) {
-        lastSolvedByUser.set(uid, sd);
+      if (sd) {
+        const map = solvedDatesByUser.get(uid) ?? {};
+        map[exId] = sd;
+        solvedDatesByUser.set(uid, map);
+        if (!lastSolvedByUser.has(uid) || sd > lastSolvedByUser.get(uid)!) {
+          lastSolvedByUser.set(uid, sd);
+        }
       }
     }
 
@@ -138,6 +144,7 @@ export async function GET(request: Request): Promise<Response> {
         avatarUrl: typeof m.avatar_url === 'string' ? m.avatar_url : null,
         role: m.role === 'admin' ? 'admin' : 'member',
         solvedIds: solvedByUser.get(uid) ?? [],
+        solvedDates: solvedDatesByUser.get(uid) ?? {},
         activeDays,
         lastActiveDate,
       };

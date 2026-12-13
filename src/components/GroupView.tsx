@@ -14,7 +14,7 @@ import {
   Users,
 } from 'lucide-react';
 import { ALL_REGISTERED_EXERCISES } from '../data/schemas';
-import { computeStreak, formatGermanDate } from '../engine/dailyPlan';
+import { computeStreak, formatGermanDate, resolveDailyPlan } from '../engine/dailyPlan';
 import {
   addGroupMemberById,
   fetchGroupOverview,
@@ -296,7 +296,11 @@ function GroupViewAuthed({
   const membersWithStats = (data?.members ?? [])
     .map((m) => {
       const solvedSet = new Set(m.solvedIds);
-      const dailySolved = [...dailyIdSet].filter((id) => solvedSet.has(id)).length;
+      const isMe = m.userId === data?.myUserId;
+      const memberDailyIds = isMe
+        ? [...dailyIdSet]
+        : resolveDailyPlan(todayKey, null, m.solvedDates).map((e) => e.id);
+      const dailySolved = memberDailyIds.filter((id) => solvedSet.has(id)).length;
       const sheetSolved = [...sheetIdSet].filter((id) => solvedSet.has(id)).length;
       const totalSolved = m.solvedIds.length;
       const streak = computeStreak(m.activeDays, todayKey);

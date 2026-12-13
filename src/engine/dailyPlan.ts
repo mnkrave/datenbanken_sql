@@ -56,30 +56,69 @@ function hashString(str: string): number {
   return h >>> 0;
 }
 
+function isSolvedOnOtherDay(
+  exerciseId: string,
+  dateKey: string,
+  solvedIds?: Record<string, string>
+): boolean {
+  if (!solvedIds) return false;
+  const solvedDate = solvedIds[exerciseId];
+  return Boolean(solvedDate && solvedDate !== dateKey);
+}
+
 /**
  * Generates today's daily training plan: 1 custom-authored practice exercise for each of the 8 schemas.
- * Official Übungsblatt tasks are intentionally excluded so the daily 8 stay separate from the worksheets tab.
- * Shifts smoothly day-by-day so consecutive days do not repeat the same exercise.
+ * Official Übungsblatt tasks are excluded, and exercises already solved on another day are skipped
+ * so every day presents fresh, unsolved tasks (falling back to the oldest solved task once a schema's
+ * entire custom pool has been mastered).
  */
-export function getDailyPlan(dateKey = getTodayKey()): Exercise[] {
+export function getDailyPlan(
+  dateKey = getTodayKey(),
+  solvedIds?: Record<string, string>
+): Exercise[] {
   const [y, m, d] = dateKey.split('-').map(Number);
   const daySerial = Math.floor(Date.UTC(y, (m || 1) - 1, d || 1) / 86_400_000);
 
   return ALL_SCHEMAS.map((schema, schemaIdx) => {
     const list = getDailyPoolForSchema(schema.id);
     const offset = hashString(schema.id) % list.length;
-    const pickedIdx = (daySerial + offset + schemaIdx) % list.length;
-    return list[pickedIdx];
+    const startIdx = (daySerial + offset + schemaIdx) % list.length;
+
+    for (let step = 0; step < list.length; step++) {
+      const candidate = list[(startIdx + step) % list.length];
+      if (!isSolvedOnOtherDay(candidate.id, dateKey, solvedIds)) {
+        return candidate;
+      }
+    }
+
+    // All custom exercises for this schema were already solved on earlier days:
+    // choose the one solved longest ago for spaced repetition.
+    let oldest = list[startIdx];
+    let oldestDate = solvedIds?.[oldest.id] ?? '';
+    for (let step = 1; step < list.length; step++) {
+      const candidate = list[(startIdx + step) % list.length];
+      const candDate = solvedIds?.[candidate.id] ?? '';
+      if (candDate < oldestDate) {
+        oldest = candidate;
+        oldestDate = candDate;
+      }
+    }
+    return oldest;
   });
 }
 
 /**
  * Resolves a user's daily plan from persisted frozen IDs when available so that adding
  * new exercises in future updates never mutates an already started/completed day.
- * Replaces any legacy worksheet ID or removed ID with today's custom-authored daily exercise.
+ * Replaces any legacy worksheet ID, removed ID, or exercise already solved on an earlier day
+ * (whenever the schema still has unsolved custom exercises).
  */
-export function resolveDailyPlan(dateKey: string, frozenIds?: string[] | null): Exercise[] {
-  const fallback = getDailyPlan(dateKey);
+export function resolveDailyPlan(
+  dateKey: string,
+  frozenIds?: string[] | null,
+  solvedIds?: Record<string, string>
+): Exercise[] {
+  const fallback = getDailyPlan(dateKey, solvedIds);
   if (!frozenIds || frozenIds.length === 0) {
     return fallback;
   }
@@ -87,9 +126,15 @@ export function resolveDailyPlan(dateKey: string, frozenIds?: string[] | null): 
   const bySchema = new Map<string, Exercise>();
   for (const id of frozenIds) {
     const ex = getExerciseById(id);
-    if (ex && !isWorksheetExercise(ex) && !bySchema.has(ex.schemaId)) {
-      bySchema.set(ex.schemaId, ex);
+    if (!ex || isWorksheetExercise(ex) || bySchema.has(ex.schemaId)) continue;
+
+    if (isSolvedOnOtherDay(ex.id, dateKey, solvedIds)) {
+      const pool = getDailyPoolForSchema(ex.schemaId);
+      const hasFreshCandidate = pool.some((c) => !isSolvedOnOtherDay(c.id, dateKey, solvedIds));
+      if (hasFreshCandidate) continue;
     }
+
+    bySchema.set(ex.schemaId, ex);
   }
 
   return fallback.map((fb) => bySchema.get(fb.schemaId) ?? fb);

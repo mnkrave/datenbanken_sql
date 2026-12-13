@@ -153,6 +153,55 @@ async function main() {
     console.log('✓ Daily plan & legacy frozen-session filter exclude all Übungsblatt tasks');
   }
 
+  // Verify previously solved exercises are skipped on later days, while today-solved stay on today's list
+  const prevSolvedMap: Record<string, string> = {};
+  for (const ex of sampleDaily) {
+    prevSolvedMap[ex.id] = '2026-12-10';
+  }
+  const freshPlan = getDailyPlan('2026-12-11', prevSolvedMap);
+  if (freshPlan.some((ex) => prevSolvedMap[ex.id] === '2026-12-10')) {
+    console.error('✗ DAILY PLAN FAIL: getDailyPlan repeated an exercise solved on an earlier day');
+    failed++;
+  } else {
+    console.log('✓ Daily plan skips exercises already solved on earlier days');
+  }
+
+  const solvedTodayMap: Record<string, string> = { [freshPlan[0].id]: '2026-12-11' };
+  const sameDayPlan = getDailyPlan('2026-12-11', { ...prevSolvedMap, ...solvedTodayMap });
+  if (sameDayPlan[0].id !== freshPlan[0].id) {
+    console.error('✗ DAILY PLAN FAIL: exercise solved today disappeared from today’s list');
+    failed++;
+  } else {
+    console.log('✓ Exercise solved today stays stable on today’s 8-task list');
+  }
+
+  const resolvedWithOldSolved = resolveDailyPlan(
+    '2026-12-11',
+    sampleDaily.map((e) => e.id),
+    prevSolvedMap
+  );
+  if (resolvedWithOldSolved.some((ex) => prevSolvedMap[ex.id] === '2026-12-10')) {
+    console.error('✗ DAILY PLAN FAIL: resolveDailyPlan kept a frozen exercise solved on an earlier day');
+    failed++;
+  } else {
+    console.log('✓ Frozen session replaces any exercise already solved on an earlier day');
+  }
+
+  // Fallback check when ALL custom exercises of a schema were solved on earlier days
+  const uniPool = getDailyPoolForSchema('uni');
+  const allUniSolved: Record<string, string> = {};
+  uniPool.forEach((ex, i) => {
+    allUniSolved[ex.id] = `2026-12-${String(i + 1).padStart(2, '0')}`;
+  });
+  const fallbackPlan = getDailyPlan('2026-12-11', allUniSolved);
+  const pickedUni = fallbackPlan.find((e) => e.schemaId === 'uni');
+  if (!pickedUni || pickedUni.id !== uniPool[0].id) {
+    console.error('✗ DAILY PLAN FAIL: all-solved fallback did not pick the oldest solved exercise');
+    failed++;
+  } else {
+    console.log('✓ All-solved schema falls back cleanly to the oldest solved exercise');
+  }
+
   console.log('');
   if (failed > 0) {
     console.error(`FAILED: ${failed} check(s) failed.`);
