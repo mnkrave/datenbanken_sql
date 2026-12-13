@@ -1,111 +1,16 @@
 import { metric } from '@vercel/functions';
-import {
-  authenticateRequest,
-  fetchClerkUserProfile,
-  getClerkClient,
-} from './_lib/auth.js';
+import { authenticateRequest, getClerkClient } from './_lib/auth.js';
 import { ensureSchema, getSql } from './_lib/db.js';
+import {
+  canonicalEmailKey,
+  reconcilePendingInvitations,
+  syncMembership,
+  toDirectoryUser,
+  upsertGroupMember,
+  type ClerkDirectoryUser,
+} from './_lib/membership.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const DEFAULT_ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'lukasreinle0@gmail.com')
-  .trim()
-  .toLowerCase();
-
-interface MembershipState {
-  isMember: boolean;
-  myRole: 'admin' | 'member' | null;
-  myEmail: string;
-}
-
-async function syncMembership(userId: string): Promise<MembershipState> {
-  const sql = getSql();
-  const profile = await fetchClerkUserProfile(userId);
-
-  const [existingRows, adminRows, inviteRows] = await Promise.all([
-    sql`
-      SELECT role
-      FROM study_group_members
-      WHERE user_id = ${userId}
-      LIMIT 1
-    `,
-    sql`
-      SELECT user_id
-      FROM study_group_members
-      WHERE role = 'admin'
-      LIMIT 1
-    `,
-    profile.emailLower
-      ? sql`
-          SELECT email_lower, status
-          FROM study_group_invitations
-          WHERE email_lower = ${profile.emailLower}
-          LIMIT 1
-        `
-      : Promise.resolve([]),
-  ]);
-
-  const existingRole =
-    existingRows.length > 0 ? String(existingRows[0].role) : null;
-  const hasAnyAdmin = adminRows.length > 0;
-  const isAdminEmail =
-    profile.emailLower.length > 0 && profile.emailLower === DEFAULT_ADMIN_EMAIL;
-  const isInvited = inviteRows.length > 0;
-
-  let targetRole: 'admin' | 'member' | null = null;
-  if (existingRole === 'admin' || isAdminEmail || !hasAnyAdmin) {
-    targetRole = 'admin';
-  } else if (existingRole === 'member' || isInvited) {
-    targetRole = 'member';
-  }
-
-  if (!targetRole) {
-    return {
-      isMember: false,
-      myRole: null,
-      myEmail: profile.email,
-    };
-  }
-
-  await sql`
-    INSERT INTO study_group_members (
-      user_id, email, email_lower, display_name, avatar_url, role, joined_at, updated_at
-    )
-    VALUES (
-      ${userId},
-      ${profile.email},
-      ${profile.emailLower},
-      ${profile.displayName},
-      ${profile.avatarUrl},
-      ${targetRole},
-      NOW(),
-      NOW()
-    )
-    ON CONFLICT (user_id) DO UPDATE SET
-      email = EXCLUDED.email,
-      email_lower = EXCLUDED.email_lower,
-      display_name = EXCLUDED.display_name,
-      avatar_url = EXCLUDED.avatar_url,
-      role = CASE
-        WHEN study_group_members.role = 'admin' OR EXCLUDED.role = 'admin' THEN 'admin'
-        ELSE study_group_members.role
-      END,
-      updated_at = NOW()
-  `;
-
-  if (isInvited && inviteRows[0].status !== 'accepted') {
-    await sql`
-      UPDATE study_group_invitations
-      SET status = 'accepted', accepted_at = NOW()
-      WHERE email_lower = ${profile.emailLower}
-    `;
-  }
-
-  return {
-    isMember: true,
-    myRole: targetRole,
-    myEmail: profile.email,
-  };
-}
 
 export async function GET(request: Request): Promise<Response> {
   const startedAt = performance.now();
@@ -129,8 +34,21 @@ export async function GET(request: Request): Promise<Response> {
           isMember: false,
           members: [],
           invitations: [],
+          unlinkedUsers: [],
         },
         { headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
+
+    // Reconcile pending invitations against registered Clerk users so friends who
+    // signed in and solved exercises (without opening "Lerngruppe") show up immediately.
+    let clerkUsers: ClerkDirectoryUser[] = [];
+    try {
+      clerkUsers = await reconcilePendingInvitations();
+    } catch (reconcileErr) {
+      console.warn(
+        '[api/group GET] Clerk reconciliation warning:',
+        reconcileErr instanceof Error ? reconcileErr.message : 'unknown'
       );
     }
 
@@ -141,22 +59,30 @@ export async function GET(request: Request): Promise<Response> {
       ORDER BY joined_at ASC
     `;
 
-    const memberIds = memberRows.map((r) => String(r.user_id));
+    const memberIdSet = new Set(memberRows.map((r) => String(r.user_id)));
+    const unlinkedClerkUsers =
+      membership.myRole === 'admin'
+        ? clerkUsers.filter((u) => !memberIdSet.has(u.userId))
+        : [];
+
+    const allRelevantIds = Array.from(
+      new Set<string>([...memberIdSet, ...unlinkedClerkUsers.map((u) => u.userId)])
+    );
 
     const [progressRows, activityRows, inviteRows] = await Promise.all([
-      memberIds.length > 0
+      allRelevantIds.length > 0
         ? sql`
             SELECT user_id, exercise_id, solved_date
             FROM user_exercise_progress
-            WHERE user_id = ANY(${memberIds})
+            WHERE user_id = ANY(${allRelevantIds}::text[])
               AND solved_date IS NOT NULL
           `
         : Promise.resolve([]),
-      memberIds.length > 0
+      memberIdSet.size > 0
         ? sql`
             SELECT user_id, date_key
             FROM user_daily_activity
-            WHERE user_id = ANY(${memberIds})
+            WHERE user_id = ANY(${Array.from(memberIdSet)}::text[])
             ORDER BY date_key ASC
           `
         : Promise.resolve([]),
@@ -195,6 +121,16 @@ export async function GET(request: Request): Promise<Response> {
 
     const members = memberRows.map((m) => {
       const uid = String(m.user_id);
+      const activeDays = daysByUser.get(uid) ?? [];
+      const lastDay = activeDays.length > 0 ? activeDays[activeDays.length - 1] : null;
+      const lastSolved = lastSolvedByUser.get(uid) ?? null;
+      const lastActiveDate =
+        lastSolved && lastDay
+          ? lastSolved >= lastDay
+            ? lastSolved
+            : lastDay
+          : lastSolved ?? lastDay;
+
       return {
         userId: uid,
         email: String(m.email),
@@ -202,8 +138,8 @@ export async function GET(request: Request): Promise<Response> {
         avatarUrl: typeof m.avatar_url === 'string' ? m.avatar_url : null,
         role: m.role === 'admin' ? 'admin' : 'member',
         solvedIds: solvedByUser.get(uid) ?? [],
-        activeDays: daysByUser.get(uid) ?? [],
-        lastActiveDate: lastSolvedByUser.get(uid) ?? null,
+        activeDays,
+        lastActiveDate,
       };
     });
 
@@ -214,6 +150,20 @@ export async function GET(request: Request): Promise<Response> {
       createdAt: String(inv.created_at),
     }));
 
+    const unlinkedUsers = unlinkedClerkUsers
+      .map((u) => ({
+        userId: u.userId,
+        email: u.email,
+        displayName: u.displayName,
+        avatarUrl: u.avatarUrl,
+        solvedCount: (solvedByUser.get(u.userId) ?? []).length,
+        lastActiveDate: lastSolvedByUser.get(u.userId) ?? null,
+      }))
+      .sort(
+        (a, b) =>
+          b.solvedCount - a.solvedCount || a.displayName.localeCompare(b.displayName, 'de')
+      );
+
     metric('sql_trainer.group.requests', 1, { method: 'GET', outcome: 'success' });
     return Response.json(
       {
@@ -223,6 +173,7 @@ export async function GET(request: Request): Promise<Response> {
         isMember: true,
         members,
         invitations,
+        unlinkedUsers,
       },
       { headers: { 'Cache-Control': 'no-store' } }
     );
@@ -254,14 +205,65 @@ export async function POST(request: Request): Promise<Response> {
     if (membership.myRole !== 'admin') {
       metric('sql_trainer.group.requests', 1, { method: 'POST', outcome: 'forbidden' });
       return Response.json(
-        { error: 'Nur der Admin darf Personen einladen.' },
+        { error: 'Nur der Admin darf Personen einladen oder aufnehmen.' },
         { status: 403 }
       );
     }
 
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
-    if (!body || body.action !== 'invite' || typeof body.email !== 'string') {
-      return Response.json({ error: 'Bitte eine gültige E-Mail-Adresse angeben.' }, { status: 400 });
+    if (!body || typeof body.action !== 'string') {
+      return Response.json({ error: 'Ungültige Anfrage.' }, { status: 400 });
+    }
+
+    const sql = getSql();
+
+    if (body.action === 'add_member' && typeof body.targetUserId === 'string') {
+      const targetUserId = body.targetUserId.trim();
+      if (!targetUserId || targetUserId.length > 120) {
+        return Response.json({ error: 'Ungültige Nutzer-ID.' }, { status: 400 });
+      }
+
+      const clerk = getClerkClient();
+      const rawUser = await clerk.users.getUser(targetUserId);
+      const profile = toDirectoryUser(rawUser);
+
+      await upsertGroupMember(profile, 'member');
+
+      // Mark any matching pending invitation as accepted
+      const pendingInvites = await sql`
+        SELECT email_lower
+        FROM study_group_invitations
+        WHERE status = 'pending'
+      `;
+      const exactSet = new Set(profile.allEmailsLower);
+      const canonSet = new Set(profile.allCanonicalKeys);
+      for (const inv of pendingInvites) {
+        const invLower = String(inv.email_lower).trim().toLowerCase();
+        if (exactSet.has(invLower) || canonSet.has(canonicalEmailKey(invLower))) {
+          await sql`
+            UPDATE study_group_invitations
+            SET status = 'accepted', accepted_at = NOW()
+            WHERE email_lower = ${invLower}
+          `;
+        }
+      }
+
+      metric('sql_trainer.group.requests', 1, {
+        method: 'POST',
+        action: 'add_member',
+        outcome: 'success',
+      });
+      return Response.json({
+        ok: true,
+        message: `${profile.displayName} (${profile.email}) wurde in die Lerngruppe aufgenommen.`,
+      });
+    }
+
+    if (body.action !== 'invite' || typeof body.email !== 'string') {
+      return Response.json(
+        { error: 'Bitte eine gültige E-Mail-Adresse angeben.' },
+        { status: 400 }
+      );
     }
 
     const emailDisplay = body.email.trim();
@@ -270,14 +272,16 @@ export async function POST(request: Request): Promise<Response> {
       return Response.json({ error: 'Ungültige E-Mail-Adresse.' }, { status: 400 });
     }
 
-    const sql = getSql();
     const existingMember = await sql`
-      SELECT user_id
+      SELECT user_id, email_lower
       FROM study_group_members
-      WHERE email_lower = ${emailLower}
-      LIMIT 1
     `;
-    if (existingMember.length > 0) {
+    const targetCanon = canonicalEmailKey(emailLower);
+    const alreadyMember = existingMember.some((row) => {
+      const mLower = String(row.email_lower).trim().toLowerCase();
+      return mLower === emailLower || canonicalEmailKey(mLower) === targetCanon;
+    });
+    if (alreadyMember) {
       return Response.json(
         { error: `${emailDisplay} ist bereits Mitglied der Lerngruppe.` },
         { status: 409 }
@@ -319,6 +323,24 @@ export async function POST(request: Request): Promise<Response> {
         status = 'pending',
         created_at = NOW()
     `;
+
+    // If the invited person already has a Clerk account, promote them immediately!
+    try {
+      await reconcilePendingInvitations();
+      const nowMember = await sql`
+        SELECT email_lower
+        FROM study_group_members
+      `;
+      const joinedImmediately = nowMember.some((row) => {
+        const mLower = String(row.email_lower).trim().toLowerCase();
+        return mLower === emailLower || canonicalEmailKey(mLower) === targetCanon;
+      });
+      if (joinedImmediately) {
+        infoMessage = `${emailDisplay} hatte bereits ein Konto und wurde sofort in die Lerngruppe aufgenommen!`;
+      }
+    } catch {
+      // Non-fatal: will reconcile on next GET
+    }
 
     metric('sql_trainer.group.requests', 1, {
       method: 'POST',

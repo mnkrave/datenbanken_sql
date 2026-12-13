@@ -124,7 +124,7 @@ function ClerkSyncController({
 
         onStatusChange('syncing');
         syncSolvedToCloud(getTokenRef.current, params)
-          .then(() => onStatusChange('synced'))
+          .then((ok) => onStatusChange(ok ? 'synced' : 'error'))
           .catch(() => onStatusChange('error'));
       },
       onDraft: (params) => {
@@ -232,15 +232,25 @@ function ClerkSyncController({
     syncedUserRef.current = userId;
 
     let active = true;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
     onStatusChange('syncing');
 
-    Promise.all([
-      mergeLocalProgressToCloud(getTokenRef.current, loadProgress(), todayKey, initialDailyIds),
-      fetchUserLists(getTokenRef.current),
-    ])
-      .then(([progressRes, listsRes]) => {
-        if (!active) return;
-        if (progressRes) {
+    const runInitialSync = (attempt: number) => {
+      Promise.all([
+        mergeLocalProgressToCloud(getTokenRef.current, loadProgress(), todayKey, initialDailyIds),
+        fetchUserLists(getTokenRef.current),
+      ])
+        .then(([progressRes, listsRes]) => {
+          if (!active) return;
+          if (!progressRes) {
+            if (attempt < 2) {
+              retryTimer = setTimeout(() => runInitialSync(attempt + 1), 1000);
+              return;
+            }
+            syncedUserRef.current = null;
+            onStatusChange('error');
+            return;
+          }
           const merged: ProgressState = {
             solvedIds: progressRes.solvedIds,
             drafts: progressRes.drafts,
@@ -249,22 +259,25 @@ function ClerkSyncController({
           };
           saveProgress(merged);
           onMerged(merged, progressRes.dailySession);
-        }
-        if (listsRes) {
-          saveLocalLists(listsRes);
-          onListsLoaded(listsRes);
-        }
-        onStatusChange('synced');
-      })
-      .catch(() => {
-        if (active) {
-          syncedUserRef.current = null;
-          onStatusChange('error');
-        }
-      });
+          if (listsRes) {
+            saveLocalLists(listsRes);
+            onListsLoaded(listsRes);
+          }
+          onStatusChange('synced');
+        })
+        .catch(() => {
+          if (active) {
+            syncedUserRef.current = null;
+            onStatusChange('error');
+          }
+        });
+    };
+
+    runInitialSync(0);
 
     return () => {
       active = false;
+      if (retryTimer) clearTimeout(retryTimer);
     };
   }, [
     isLoaded,

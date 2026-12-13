@@ -1,6 +1,7 @@
 import { metric } from '@vercel/functions';
 import { authenticateRequest } from './_lib/auth.js';
 import { ensureSchema, getSql } from './_lib/db.js';
+import { ensureInvitedMemberOnActivity } from './_lib/membership.js';
 
 interface ProgressPayload {
   solvedIds: Record<string, string>;
@@ -268,6 +269,8 @@ export async function POST(request: Request): Promise<Response> {
           updated_at = NOW()
       `;
 
+      await ensureInvitedMemberOnActivity(userId);
+
       metric('sql_trainer.progress.requests', 1, {
         method: 'POST',
         action: 'solve',
@@ -440,6 +443,8 @@ export async function POST(request: Request): Promise<Response> {
           ON CONFLICT (user_id, date_key) DO NOTHING
         `;
       }
+
+      await ensureInvitedMemberOnActivity(userId);
 
       const merged = await fetchUserProgress(userId, todayKey);
       metric('sql_trainer.progress.requests', 1, {

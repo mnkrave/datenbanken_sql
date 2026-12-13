@@ -10,11 +10,13 @@ import {
   ShieldCheck,
   Trash2,
   UserMinus,
+  UserPlus,
   Users,
 } from 'lucide-react';
 import { ALL_REGISTERED_EXERCISES } from '../data/schemas';
 import { computeStreak, formatGermanDate } from '../engine/dailyPlan';
 import {
+  addGroupMemberById,
   fetchGroupOverview,
   inviteGroupMember,
   removeGroupMember,
@@ -164,6 +166,21 @@ function GroupViewAuthed({
       setInviteFeedback({
         kind: 'error',
         text: err instanceof Error ? err.message : 'Mitglied konnte nicht entfernt werden.',
+      });
+    }
+  };
+
+  const handleAddUnlinkedMember = async (targetUserId: string) => {
+    try {
+      const res = await addGroupMemberById(getToken, targetUserId);
+      if (res) {
+        setInviteFeedback({ kind: 'success', text: res.message });
+        await loadGroup();
+      }
+    } catch (err) {
+      setInviteFeedback({
+        kind: 'error',
+        text: err instanceof Error ? err.message : 'Nutzer konnte nicht aufgenommen werden.',
       });
     }
   };
@@ -503,6 +520,39 @@ function GroupViewAuthed({
                     >
                       <Trash2 size={14} aria-hidden="true" />
                       Zurückziehen
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {data.unlinkedUsers && data.unlinkedUsers.length > 0 && (
+            <div className="group-invites-list-wrap">
+              <h3 className="group-invites-subheading">
+                Weitere angemeldete Nutzer (noch nicht in der Gruppe · {data.unlinkedUsers.length})
+              </h3>
+              <p className="schema-card-summary" style={{ marginBlockEnd: '0.55rem' }}>
+                Falls jemand sich mit einer anderen E-Mail-Adresse angemeldet hat als eingeladen,
+                erscheint der Account hier und kann mit einem Klick in die Lerngruppe aufgenommen
+                werden:
+              </p>
+              <ul className="group-invites-list" role="list">
+                {data.unlinkedUsers.map((u) => (
+                  <li key={u.userId} className="group-invite-item">
+                    <span>
+                      <strong>{u.displayName}</strong>{' '}
+                      <span className="section-meta">
+                        ({u.email || 'keine E-Mail'}) · {u.solvedCount} gelöst
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-primary"
+                      onClick={() => void handleAddUnlinkedMember(u.userId)}
+                    >
+                      <UserPlus size={14} aria-hidden="true" />
+                      In Gruppe aufnehmen
                     </button>
                   </li>
                 ))}

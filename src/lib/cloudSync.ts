@@ -28,6 +28,15 @@ export interface GroupInvitation {
   createdAt: string;
 }
 
+export interface UnlinkedGroupUser {
+  userId: string;
+  email: string;
+  displayName: string;
+  avatarUrl: string | null;
+  solvedCount: number;
+  lastActiveDate: string | null;
+}
+
 export interface GroupOverviewResponse {
   myUserId: string;
   myEmail: string;
@@ -35,6 +44,7 @@ export interface GroupOverviewResponse {
   isMember: boolean;
   members: GroupMemberProgress[];
   invitations: GroupInvitation[];
+  unlinkedUsers?: UnlinkedGroupUser[];
 }
 
 export type GetTokenFn = () => Promise<string | null>;
@@ -105,14 +115,15 @@ export async function syncSolvedToCloud(
     sqlText?: string;
     dailyCompleted: boolean;
   }
-): Promise<void> {
-  await authedRequest(getToken, {
+): Promise<boolean> {
+  const res = await authedRequest<{ ok?: boolean }>(getToken, {
     method: 'POST',
     body: JSON.stringify({
       action: 'solve',
       ...params,
     }),
   });
+  return Boolean(res?.ok);
 }
 
 export async function syncDraftToCloud(
@@ -155,6 +166,17 @@ export async function inviteGroupMember(
     path: '/api/group',
     method: 'POST',
     body: JSON.stringify({ action: 'invite', email }),
+  });
+}
+
+export async function addGroupMemberById(
+  getToken: GetTokenFn,
+  targetUserId: string
+): Promise<{ ok: boolean; message: string } | null> {
+  return authedRequest(getToken, {
+    path: '/api/group',
+    method: 'POST',
+    body: JSON.stringify({ action: 'add_member', targetUserId }),
   });
 }
 
