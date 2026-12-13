@@ -801,9 +801,29 @@ body {
   align-items: start;
 }
 
+.workspace-editor-col {
+  position: sticky;
+  inset-block-start: calc(var(--site-header-height, 76px) + 0.85rem);
+  max-block-size: calc(100dvh - var(--site-header-height, 76px) - 1.5rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding-inline-end: 0.25rem;
+  padding-block-end: 0.75rem;
+}
+
 @media (max-width: 1040px) {
   .workspace-grid {
     grid-template-columns: 1fr;
+  }
+
+  .workspace-editor-col {
+    position: static;
+    max-block-size: none;
+    overflow-y: visible;
+    scrollbar-gutter: auto;
+    padding-inline-end: 0;
+    padding-block-end: 0;
   }
 }
 

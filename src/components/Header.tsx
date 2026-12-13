@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import {
   BookmarkCheck,
   CalendarCheck2,
@@ -58,6 +58,28 @@ export function Header({
   syncStatus = 'local',
   onRequestReset,
 }: HeaderProps) {
+  const headerRef = useRef<HTMLElement>(null);
+
+  // Keep --site-header-height synced for sticky split-view panels below the header
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!el) return;
+    const updateHeight = () => {
+      document.documentElement.style.setProperty(
+        '--site-header-height',
+        `${Math.ceil(el.getBoundingClientRect().height)}px`
+      );
+    };
+    updateHeight();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(updateHeight);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener('resize', updateHeight);
+    return () => window.removeEventListener('resize', updateHeight);
+  }, []);
+
   // Stay in sync when another browser tab changes color-scheme
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
@@ -101,7 +123,7 @@ export function Header({
   };
 
   return (
-    <header className="site-header">
+    <header ref={headerRef} className="site-header">
       <a href="#main-content" className="skip-link visually-hidden">
         Zum Hauptinhalt springen
       </a>

@@ -318,8 +318,8 @@ export function ExerciseWorkspace({
           </div>
         </div>
 
-        {/* RIGHT COLUMN: SQL Editor + Live Evaluation + Result Tables */}
-        <div>
+        {/* RIGHT COLUMN: Sticky SQL Editor + Live Evaluation + Result Tables */}
+        <div className="workspace-editor-col">
           <section className="panel" aria-label="SQL-Editor und Auswertung">
             <SqlEditor
               value={sql}
