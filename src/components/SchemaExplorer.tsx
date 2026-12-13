@@ -70,20 +70,6 @@ export function SchemaExplorer({ schema }: SchemaExplorerProps) {
             ))}
           </ul>
 
-          {schema.examNotes.length > 0 && (
-            <div className="exam-note-box">
-              <div className="exam-note-title">
-                <AlertTriangle size={15} aria-hidden="true" />
-                Klausur-Hinweise &amp; Besonderheiten
-              </div>
-              <ul>
-                {schema.examNotes.map((note, idx) => (
-                  <li key={idx}>{note}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-
           <div className="schema-table-cards">
             {schema.tables.map((tbl) => (
               <div key={tbl.name} className="schema-table-card">
@@ -121,6 +107,24 @@ export function SchemaExplorer({ schema }: SchemaExplorerProps) {
           </p>
         </div>
       </details>
+
+      {schema.examNotes.length > 0 && (
+        <details>
+          <summary>
+            <AlertTriangle size={15} aria-hidden="true" />
+            Schema-Hinweise &amp; typische Fallen ({schema.examNotes.length})
+          </summary>
+          <div className="details-body">
+            <div className="exam-note-box" style={{ margin: 0 }}>
+              <ul>
+                {schema.examNotes.map((note, idx) => (
+                  <li key={idx}>{note}</li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </details>
+      )}
 
       <details>
         <summary>

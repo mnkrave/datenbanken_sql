@@ -120,14 +120,6 @@ export function DailyDashboard({
                 <h3 className="daily-card-title">{ex.title}</h3>
                 <p className="daily-card-source">{ex.source}</p>
 
-                <ul className="topic-list" role="list">
-                  {ex.topics.slice(0, 3).map((t) => (
-                    <li key={t} className="topic-tag">
-                      {t}
-                    </li>
-                  ))}
-                </ul>
-
                 <div className="daily-card-footer">
                   <span
                     style={{

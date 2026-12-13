@@ -213,22 +213,14 @@ export function ExerciseWorkspace({
               )}
               <span className="spec-item">
                 <strong>Reihenfolge:</strong>{' '}
-                {exercise.orderMatters ? 'Wichtig (ORDER BY prüfen)' : 'Beliebig'}
+                {exercise.orderMatters ? 'Vorgegeben' : 'Beliebig'}
               </span>
               {exercise.requiresDistinct && (
                 <span className="spec-item">
-                  <strong>Duplikate:</strong> Keine (DISTINCT)
+                  <strong>Duplikate:</strong> Keine
                 </span>
               )}
             </div>
-
-            <ul className="topic-list" role="list">
-              {exercise.topics.map((topic) => (
-                <li key={topic} className="topic-tag">
-                  {topic}
-                </li>
-              ))}
-            </ul>
 
             <AmpelToolbar
               exerciseId={exercise.id}
@@ -248,9 +240,30 @@ export function ExerciseWorkspace({
             <details>
               <summary>
                 <Lightbulb size={15} aria-hidden="true" />
-                Hinweise ({exercise.hints.length})
+                Hinweise &amp; Konzepte ({exercise.hints.length})
               </summary>
               <div className="details-body">
+                {exercise.topics.length > 0 && (
+                  <div style={{ marginBlockEnd: '0.75rem' }}>
+                    <div
+                      style={{
+                        fontSize: '0.76rem',
+                        fontWeight: 700,
+                        color: 'var(--text-secondary)',
+                        marginBlockEnd: '0.35rem',
+                      }}
+                    >
+                      Relevante SQL-Konzepte:
+                    </div>
+                    <ul className="topic-list" role="list" style={{ margin: 0 }}>
+                      {exercise.topics.map((topic) => (
+                        <li key={topic} className="topic-tag">
+                          {topic}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
                 <ol style={{ margin: 0, paddingInlineStart: '1.2rem', fontSize: '0.88rem' }}>
                   {exercise.hints.map((hint, i) => (
                     <li key={i} style={{ marginBlockEnd: '0.45rem' }}>
