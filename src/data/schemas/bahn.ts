@@ -443,4 +443,89 @@ ORDER BY Bahnhof ASC;`,
     solutionExplanation:
       'Von Mannheim aus sind u. a. über Frankfurt → Hannover → Hamburg → Niebüll → Westerland insgesamt 7 Bahnhöfe transitiv erreichbar.',
   },
+  {
+    id: 'bahn-14-zugtyp-strecken-pivot',
+    schemaId: 'bahn',
+    title: 'Kurz- vs. Langstrecken pro Zugtyp (Bedingte Aggregation)',
+    source: 'Klausurtraining',
+    difficulty: 'Klausurniveau',
+    topics: ['CASE WHEN', 'Bedingte Aggregation', 'JOIN', 'GROUP BY', 'SUM'],
+    prompt:
+      'Geben Sie für jeden `Zugtyp` in einer Zeile aus: `Zugtyp`, die Anzahl der Teilstrecken mit `Entfernung < 100` (`Kurzstrecken`), die Anzahl der Teilstrecken mit `Entfernung >= 100` (`Langstrecken`) sowie die Gesamtanzahl der Teilstrecken dieses Zugtyps (`Gesamt`). Sortieren Sie alphabetisch aufsteigend nach `Zugtyp`.',
+    expectedColumns: ['Zugtyp', 'Kurzstrecken', 'Langstrecken', 'Gesamt'],
+    orderMatters: true,
+    solutionSql: `SELECT z.Zugtyp,
+       SUM(CASE WHEN t.Entfernung < 100 THEN 1 ELSE 0 END) AS Kurzstrecken,
+       SUM(CASE WHEN t.Entfernung >= 100 THEN 1 ELSE 0 END) AS Langstrecken,
+       COUNT(*) AS Gesamt
+FROM Zug z
+JOIN Teilstrecke t ON z.ZugNr = t.ZugNr
+GROUP BY z.Zugtyp
+ORDER BY z.Zugtyp ASC;`,
+    alternativeSolutions: [
+      `SELECT z.Zugtyp,
+       COUNT(CASE WHEN t.Entfernung < 100 THEN 1 END) AS Kurzstrecken,
+       COUNT(CASE WHEN t.Entfernung >= 100 THEN 1 END) AS Langstrecken,
+       COUNT(*) AS Gesamt
+FROM Zug z
+JOIN Teilstrecke t ON z.ZugNr = t.ZugNr
+GROUP BY z.Zugtyp
+ORDER BY z.Zugtyp ASC;`,
+    ],
+    hints: [
+      'Für bedingte Zählung pro Gruppe nutzen Sie `SUM(CASE WHEN <Bedingung> THEN 1 ELSE 0 END)` oder `COUNT(CASE WHEN <Bedingung> THEN 1 END)` (da `COUNT` `NULL`-Werte ignoriert).',
+    ],
+    solutionExplanation:
+      'Klassische Pivotierung per bedingter Aggregation: IC (3 kurz, 3 lang, 6 gesamt), ICE (2 kurz, 4 lang, 6 gesamt), RE (2 kurz, 1 lang, 3 gesamt).',
+  },
+  {
+    id: 'bahn-15-kumulierte-entfernung-preis',
+    schemaId: 'bahn',
+    title: 'Laufende Summe: Kumulierte Entfernung & Preis pro Zugfahrt',
+    source: 'Klausurtraining',
+    difficulty: 'Mittel',
+    topics: ['Window Function', 'PARTITION BY', 'Laufende Summe', 'ROWS BETWEEN'],
+    prompt:
+      'Berechnen Sie für jede Teilstrecke entlang ihrer Zugfahrt `(ZugNr, Wochentag)` (chronologisch nach `AbfahrtZeit ASC`) die bis dahin kumulierte Entfernung (`KumEntfernung`) sowie den kumulierten Gesamtpreis (`KumPreis`) ab Fahrtbeginn bis einschließlich der aktuellen Teilstrecke. Geben Sie `ZugNr`, `Wochentag`, `vonBhf`, `nachBhf`, `Entfernung`, `KumEntfernung` und `KumPreis` aus, sortiert nach `ZugNr ASC, Wochentag ASC, AbfahrtZeit ASC`.',
+    expectedColumns: ['ZugNr', 'Wochentag', 'vonBhf', 'nachBhf', 'Entfernung', 'KumEntfernung', 'KumPreis'],
+    orderMatters: true,
+    solutionSql: `SELECT ZugNr,
+       Wochentag,
+       vonBhf,
+       nachBhf,
+       Entfernung,
+       SUM(Entfernung) OVER (
+         PARTITION BY ZugNr, Wochentag
+         ORDER BY AbfahrtZeit ASC
+         ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+       ) AS KumEntfernung,
+       SUM(Preis) OVER (
+         PARTITION BY ZugNr, Wochentag
+         ORDER BY AbfahrtZeit ASC
+         ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+       ) AS KumPreis
+FROM Teilstrecke
+ORDER BY ZugNr ASC, Wochentag ASC, AbfahrtZeit ASC;`,
+    alternativeSolutions: [
+      `SELECT ZugNr,
+       Wochentag,
+       vonBhf,
+       nachBhf,
+       Entfernung,
+       SUM(Entfernung) OVER fahrt AS KumEntfernung,
+       SUM(Preis) OVER fahrt AS KumPreis
+FROM Teilstrecke
+WINDOW fahrt AS (
+  PARTITION BY ZugNr, Wochentag
+  ORDER BY AbfahrtZeit ASC
+  ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+)
+ORDER BY ZugNr ASC, Wochentag ASC, AbfahrtZeit ASC;`,
+    ],
+    hints: [
+      'Laufende Summe aus VL 19: `PARTITION BY ZugNr, Wochentag`, `ORDER BY AbfahrtZeit ASC` und Frame `ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`. Mit `WINDOW fahrt AS (...)` vermeidet man die Wiederholung.',
+    ],
+    solutionExplanation:
+      'Summiert Entfernung und Preis schrittweise je Fahrt (z. B. Zug 102 am Montag: 171 → 469 → 634 → 815 km bzw. 39 → 101 → 135 → 176 €).',
+  },
 ];

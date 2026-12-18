@@ -390,4 +390,40 @@ WHERE j.Preis > ALL (
     solutionExplanation:
       'Der teuerste Jahrgang mit Qualität ≥ 2 ist Kirchenstück 2006 (32 €). Nur Herrgottsacker (50 € und 55 €) übertrifft diesen Wert.',
   },
+  {
+    id: 'weingut-14-lag-preisdifferenz-jahrgaenge',
+    schemaId: 'weingut',
+    title: 'Preisänderung zum Vorgänger-Jahrgang mit LAG()',
+    source: 'Klausurtraining',
+    difficulty: 'Mittel',
+    topics: ['Window Function', 'PARTITION BY', 'LAG / LEAD', 'WINDOW-Klausel'],
+    prompt:
+      'Bestimmen Sie für jeden Jahrgang eines Weins den Preis des zeitlich unmittelbar vorhergehenden Jahrgangs desselben Weins (`VorherigerPreis`, mittels `LAG()`) sowie die Preisänderung gegenüber diesem Vorgänger (`Preisdifferenz` = `Preis - VorherigerPreis`). Beim jeweils ersten Jahrgang eines Weins bleiben beide Spalten `NULL`. Geben Sie `Name` (des Weins), `Jahr`, `Preis`, `VorherigerPreis` und `Preisdifferenz` aus, sortiert nach `Name ASC, Jahr ASC`.',
+    expectedColumns: ['Name', 'Jahr', 'Preis', 'VorherigerPreis', 'Preisdifferenz'],
+    orderMatters: true,
+    solutionSql: `SELECT w.Name,
+       j.Jahr,
+       j.Preis,
+       LAG(j.Preis) OVER (PARTITION BY j.WeinID ORDER BY j.Jahr ASC) AS VorherigerPreis,
+       j.Preis - LAG(j.Preis) OVER (PARTITION BY j.WeinID ORDER BY j.Jahr ASC) AS Preisdifferenz
+FROM Wein w
+JOIN Jahrgang j ON w.ID = j.WeinID
+ORDER BY w.Name ASC, j.Jahr ASC;`,
+    alternativeSolutions: [
+      `SELECT w.Name,
+       j.Jahr,
+       j.Preis,
+       LAG(j.Preis) OVER w_wein AS VorherigerPreis,
+       j.Preis - LAG(j.Preis) OVER w_wein AS Preisdifferenz
+FROM Wein w
+JOIN Jahrgang j ON w.ID = j.WeinID
+WINDOW w_wein AS (PARTITION BY j.WeinID ORDER BY j.Jahr ASC)
+ORDER BY w.Name ASC, j.Jahr ASC;`,
+    ],
+    hints: [
+      'Direkt aus VL 19: `LAG(j.Preis) OVER (PARTITION BY j.WeinID ORDER BY j.Jahr ASC)` greift auf die Vorgängerzeile innerhalb derselben Wein-Partition zu (beim ersten Eintrag einer Partition liefert `LAG()` standardmäßig `NULL`).',
+    ],
+    solutionExplanation:
+      'Dr. Bassermann-Jordan fällt von 20,00 € (2003) auf 14,00 € (2004, Differenz `-6,00`), Herrgottsacker steigt von 50,00 € (2001) auf 55,00 € (2005, Differenz `+5,00`).',
+  },
 ];

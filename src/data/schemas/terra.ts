@@ -951,4 +951,205 @@ ORDER BY Hoehe DESC;`,
     solutionExplanation:
       'Kombiniert 5-Wege-Join, `NULL`-Falle bei `ORDER BY DESC` und `RANK() OVER (PARTITION BY ...)`. Liefert die höchsten Gipfel aller 5 Kontinente (Mount Everest, Aconcagua, Kilimanscharo, Montblanc, Mount Kosciuszko / Puncak Jaya je nach Datensatz).',
   },
+  {
+    id: 'terra-custom-9-staatsform-kategorien',
+    schemaId: 'terra',
+    title: 'Länder nach Staatsform-Kategorien zählen',
+    source: 'Klausurtraining',
+    difficulty: 'Klausurniveau',
+    topics: ['CASE WHEN', 'LIKE', 'GROUP BY', 'COUNT', 'Unterabfrage'],
+    prompt:
+      'Ordnen Sie jedes Land anhand von `Staatsform` einer Kategorie (`Typ`) zu und geben Sie zu jeder Kategorie die Anzahl der Länder (`Anzahl`) aus, absteigend sortiert nach `Anzahl` und bei Gleichstand alphabetisch nach `Typ`: `\'Monarchie\'` (`Staatsform` enthält `onarchie` oder `oenig`), `\'Republik\'` (`Staatsform` enthält `epublik` oder `Rep.`), `\'abhaengig\'` (`Staatsform` enthält `abhaengig`), alle anderen (inkl. `NULL`) als `\'Sonstige\'`.',
+    expectedColumns: ['Typ', 'Anzahl'],
+    orderMatters: true,
+    solutionSql: `SELECT t.Typ, COUNT(*) AS Anzahl
+FROM (
+  SELECT CASE
+           WHEN Staatsform LIKE '%onarchie%' OR Staatsform LIKE '%oenig%' THEN 'Monarchie'
+           WHEN Staatsform LIKE '%epublik%'  OR Staatsform LIKE '%Rep.%'  THEN 'Republik'
+           WHEN Staatsform LIKE '%abhaengig%'                             THEN 'abhaengig'
+           ELSE 'Sonstige'
+         END AS Typ
+  FROM Land
+) t
+GROUP BY t.Typ
+ORDER BY Anzahl DESC, t.Typ ASC;`,
+    alternativeSolutions: [
+      `WITH Kategorien AS (
+  SELECT CASE
+           WHEN Staatsform LIKE '%onarchie%' OR Staatsform LIKE '%oenig%' THEN 'Monarchie'
+           WHEN Staatsform LIKE '%epublik%'  OR Staatsform LIKE '%Rep.%'  THEN 'Republik'
+           WHEN Staatsform LIKE '%abhaengig%'                             THEN 'abhaengig'
+           ELSE 'Sonstige'
+         END AS Typ
+  FROM Land
+)
+SELECT Typ, COUNT(*) AS Anzahl
+FROM Kategorien
+GROUP BY Typ
+ORDER BY Anzahl DESC, Typ ASC;`,
+    ],
+    hints: [
+      'Papier-SQL-Fallen: (1) `CASE WHEN ... THEN ... ELSE ... END AS Typ`, (2) nach `OR` den Spaltennamen wiederholen (`Staatsform LIKE \'%onarchie%\' OR Staatsform LIKE \'%oenig%\'`), (3) Wildcards `%` auf beiden Seiten (`\'%epublik%\'`), (4) Unteranfrage in `FROM` für `GROUP BY`.',
+    ],
+    solutionExplanation:
+      'Klassische Klausuraufgabe (wie Termin C Aufg. 2f): `CASE WHEN ... END AS Typ` wird in einer `FROM`-Unteranfrage berechnet, damit außen sauber nach `t.Typ` gruppiert werden kann.',
+  },
+  {
+    id: 'terra-custom-10-berge-hoehenstufen-null',
+    schemaId: 'terra',
+    title: 'Berge nach Höhenstufen klassifizieren (inkl. NULL)',
+    source: 'Klausurtraining',
+    difficulty: 'Mittel',
+    topics: ['CASE WHEN', 'NULL-Semantik / 3VL', 'GROUP BY', 'COUNT', 'Unterabfrage'],
+    prompt:
+      'Ordnen Sie jeden Berg anhand seiner `Hoehe` einer Höhenstufe (`Stufe`) zu und geben Sie zu jeder vorkommenden `Stufe` die Anzahl der Berge (`Anzahl`) aus, absteigend sortiert nach `Anzahl` und bei Gleichstand alphabetisch nach `Stufe`: `Hoehe IS NULL` → `\'Unbekannt\'`, `Hoehe < 3000` → `\'Mittelgebirge\'`, `Hoehe BETWEEN 3000 AND 5999` → `\'Hochgebirge\'`, `Hoehe >= 6000` → `\'Sechstausender+\'`.',
+    expectedColumns: ['Stufe', 'Anzahl'],
+    orderMatters: true,
+    solutionSql: `SELECT t.Stufe, COUNT(*) AS Anzahl
+FROM (
+  SELECT CASE
+           WHEN Hoehe IS NULL THEN 'Unbekannt'
+           WHEN Hoehe < 3000 THEN 'Mittelgebirge'
+           WHEN Hoehe < 6000 THEN 'Hochgebirge'
+           ELSE 'Sechstausender+'
+         END AS Stufe
+  FROM Berg
+) t
+GROUP BY t.Stufe
+ORDER BY Anzahl DESC, t.Stufe ASC;`,
+    alternativeSolutions: [
+      `SELECT t.Stufe, COUNT(*) AS Anzahl
+FROM (
+  SELECT CASE
+           WHEN Hoehe < 3000 THEN 'Mittelgebirge'
+           WHEN Hoehe BETWEEN 3000 AND 5999 THEN 'Hochgebirge'
+           WHEN Hoehe >= 6000 THEN 'Sechstausender+'
+           ELSE 'Unbekannt'
+         END AS Stufe
+  FROM Berg
+) t
+GROUP BY t.Stufe
+ORDER BY Anzahl DESC, t.Stufe ASC;`,
+    ],
+    hints: [
+      'Klausurfalle 3VL/`NULL`: Schreiben Sie niemals `Hoehe = NULL` (immer `Hoehe IS NULL`), und achten Sie darauf, dass `NULL` nicht versehentlich in einen `ELSE \'Sechstausender+\'`-Zweig rutscht (z. B. hat `Mandalaspitze` `Hoehe IS NULL`).',
+    ],
+    solutionExplanation:
+      'Prüft `Hoehe IS NULL` ausdrücklich vor den numerischen Schwellenwerten (bzw. fängt `NULL` gezielt im `ELSE`-Zweig auf) und gruppiert anschließend über die `FROM`-Unteranfrage.',
+  },
+  {
+    id: 'terra-custom-11-range-framing-nachbarberge',
+    schemaId: 'terra',
+    title: 'Wertebasiertes Framing: Abweichung im ±500m-Höhenband (RANGE)',
+    source: 'Klausurtraining',
+    difficulty: 'Klausurniveau',
+    topics: ['Window Function', 'PARTITION BY', 'RANGE BETWEEN', 'WINDOW-Klausel', 'NULL-Filter'],
+    prompt:
+      'Betrachten Sie alle Berge mit bekanntem `Gebirge` und bekannter `Hoehe` (`IS NOT NULL`). Definieren Sie analog zu Blatt 12 Aufg. 1(c) ein wertebasiertes Fenster pro `Gebirge`, geordnet nach `Hoehe ASC`, mit `RANGE BETWEEN 500 PRECEDING AND 500 FOLLOWING`. Geben Sie für jeden dieser Berge `Gebirge`, `Name`, `Hoehe`, die Anzahl der Berge desselben Gebirges im Höhenintervall `[Hoehe - 500, Hoehe + 500]` (`AnzahlImBand`) sowie die auf 1 Nachkommastelle gerundete absolute Abweichung vom Durchschnitt dieses Intervalls (`Abweichung` = `ROUND(ABS(Hoehe - AVG(Hoehe) OVER w), 1)`) aus. Sortieren Sie nach `Gebirge ASC, Hoehe ASC, Name ASC`.',
+    expectedColumns: ['Gebirge', 'Name', 'Hoehe', 'AnzahlImBand', 'Abweichung'],
+    orderMatters: true,
+    solutionSql: `SELECT Gebirge,
+       Name,
+       Hoehe,
+       COUNT(*) OVER w AS AnzahlImBand,
+       ROUND(ABS(Hoehe - AVG(Hoehe) OVER w), 1) AS Abweichung
+FROM Berg
+WHERE Gebirge IS NOT NULL
+  AND Hoehe IS NOT NULL
+WINDOW w AS (
+  PARTITION BY Gebirge
+  ORDER BY Hoehe ASC
+  RANGE BETWEEN 500 PRECEDING AND 500 FOLLOWING
+)
+ORDER BY Gebirge ASC, Hoehe ASC, Name ASC;`,
+    alternativeSolutions: [
+      `SELECT Gebirge,
+       Name,
+       Hoehe,
+       COUNT(*) OVER (
+         PARTITION BY Gebirge
+         ORDER BY Hoehe ASC
+         RANGE BETWEEN 500 PRECEDING AND 500 FOLLOWING
+       ) AS AnzahlImBand,
+       ROUND(ABS(Hoehe - AVG(Hoehe) OVER (
+         PARTITION BY Gebirge
+         ORDER BY Hoehe ASC
+         RANGE BETWEEN 500 PRECEDING AND 500 FOLLOWING
+       )), 1) AS Abweichung
+FROM Berg
+WHERE Gebirge IS NOT NULL
+  AND Hoehe IS NOT NULL
+ORDER BY Gebirge ASC, Hoehe ASC, Name ASC;`,
+    ],
+    hints: [
+      'Genau wie in Blatt 12 Aufg. 1(c) vereint diese Anfrage alle 3 Window-Konzepte: Partitionierung (`PARTITION BY Gebirge`), Sortierung (`ORDER BY Hoehe ASC`) und wertebasiertes Framing (`RANGE BETWEEN 500 PRECEDING AND 500 FOLLOWING` — nicht `ROWS`!).',
+    ],
+    solutionExplanation:
+      'Demonstriert den entscheidenden Unterschied zwischen `RANGE` (Werteintervall `[Hoehe - 500, Hoehe + 500]`) und `ROWS` (±500 Zeilen, was die gesamte Partition wäre) sowie die `WINDOW w AS (...)`-Wiederverwendung.',
+  },
+  {
+    id: 'terra-custom-12-medaillen-top3-pro-kontinent',
+    schemaId: 'terra',
+    title: 'Top-3-Länder pro Kontinent mit Medaillen (RANK + CASE)',
+    source: 'Klausurtraining',
+    difficulty: 'Klausurniveau',
+    topics: ['Window Function', 'PARTITION BY', 'RANK() OVER', 'CASE WHEN', 'WITH / CTE'],
+    prompt:
+      'Bestimmen Sie für jeden Kontinent die Top-3-Länder nach `Einwohner` (berücksichtigen Sie nur Länder mit `umfasst.Prozent >= 50` und `l.Einwohner IS NOT NULL`, Rangvergabe per `RANK()`). Ordnen Sie dem Rang analog zur Vorlesung (VL 19 „Medaillengewinner“) per `CASE WHEN` eine `Medaille` zu: Rang 1 → `\'Gold\'`, Rang 2 → `\'Silber\'`, Rang 3 → `\'Bronze\'`. Geben Sie `Kontinent`, `Land`, `Einwohner`, `Rang` und `Medaille` aus, sortiert nach `Kontinent ASC, Rang ASC, Land ASC`.',
+    expectedColumns: ['Kontinent', 'Land', 'Einwohner', 'Rang', 'Medaille'],
+    orderMatters: true,
+    solutionSql: `WITH KontinentRang AS (
+  SELECT k.Name AS Kontinent,
+         l.Name AS Land,
+         l.Einwohner,
+         RANK() OVER (PARTITION BY k.K_ID ORDER BY l.Einwohner DESC) AS Rang
+  FROM Kontinent k
+  JOIN umfasst u ON u.K_ID = k.K_ID
+  JOIN Land l ON l.L_ID = u.L_ID
+  WHERE u.Prozent >= 50
+    AND l.Einwohner IS NOT NULL
+)
+SELECT Kontinent,
+       Land,
+       Einwohner,
+       Rang,
+       CASE
+         WHEN Rang = 1 THEN 'Gold'
+         WHEN Rang = 2 THEN 'Silber'
+         ELSE 'Bronze'
+       END AS Medaille
+FROM KontinentRang
+WHERE Rang <= 3
+ORDER BY Kontinent ASC, Rang ASC, Land ASC;`,
+    alternativeSolutions: [
+      `SELECT t.Kontinent,
+       t.Land,
+       t.Einwohner,
+       t.Rang,
+       CASE
+         WHEN t.Rang = 1 THEN 'Gold'
+         WHEN t.Rang = 2 THEN 'Silber'
+         WHEN t.Rang = 3 THEN 'Bronze'
+       END AS Medaille
+FROM (
+  SELECT k.Name AS Kontinent,
+         l.Name AS Land,
+         l.Einwohner,
+         RANK() OVER (PARTITION BY k.K_ID ORDER BY l.Einwohner DESC) AS Rang
+  FROM Kontinent k
+  JOIN umfasst u ON u.K_ID = k.K_ID
+  JOIN Land l ON l.L_ID = u.L_ID
+  WHERE u.Prozent >= 50
+    AND l.Einwohner IS NOT NULL
+) t
+WHERE t.Rang <= 3
+ORDER BY t.Kontinent ASC, t.Rang ASC, t.Land ASC;`,
+    ],
+    hints: [
+      'Window-Funktionen dürfen nicht direkt in `WHERE` stehen! Berechnen Sie `RANK() OVER (PARTITION BY k.K_ID ORDER BY l.Einwohner DESC)` zuerst in einer `WITH`-CTE (oder `FROM`-Unteranfrage) und filtern Sie außen auf `Rang <= 3` inkl. `CASE WHEN` für die Medaille.',
+    ],
+    solutionExplanation:
+      'Verbindet Top-N-Filterung pro Partition mit `CASE WHEN` (exakt das Medaillengewinner-Muster aus VL 19) und schützt per `l.Einwohner IS NOT NULL` vor `NULLS FIRST` bei `ORDER BY DESC`.',
+  },
 ];

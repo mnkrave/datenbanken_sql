@@ -433,4 +433,38 @@ SELECT n, fact FROM Factorials ORDER BY n ASC;`,
     solutionExplanation:
       'Genau wie in Blatt 6 Aufg. 4(a): Rekursive CTE ohne Basistabelle; für $n = 10$ ergibt sich $10! = 3.628.800$ (passt problemlos in `INTEGER`).',
   },
+  {
+    id: 'emp-15-rank-dense-rank-row-number',
+    schemaId: 'employee',
+    title: 'RANK(), DENSE_RANK() und ROW_NUMBER() im Vergleich',
+    source: 'Klausurtraining',
+    difficulty: 'Basis',
+    topics: ['Window Function', 'RANK() OVER', 'DENSE_RANK', 'ROW_NUMBER'],
+    prompt:
+      'Geben Sie für alle Mitarbeiter `name`, `salary` sowie drei Rangspalten nach absteigendem Gehalt aus: `rang` mit `RANK()` (Sprung nach Gleichstand), `dichter_rang` mit `DENSE_RANK()` (kein Sprung nach Gleichstand) und `zeilennummer` mit `ROW_NUMBER()` (eindeutig, bei gleichem Gehalt alphabetisch nach `name` aufsteigend aufgelöst). Sortieren Sie absteigend nach `salary` und bei Gleichstand aufsteigend nach `name`.',
+    expectedColumns: ['name', 'salary', 'rang', 'dichter_rang', 'zeilennummer'],
+    orderMatters: true,
+    solutionSql: `SELECT name,
+       salary,
+       RANK() OVER (ORDER BY salary DESC) AS rang,
+       DENSE_RANK() OVER (ORDER BY salary DESC) AS dichter_rang,
+       ROW_NUMBER() OVER (ORDER BY salary DESC, name ASC) AS zeilennummer
+FROM employee
+ORDER BY salary DESC, name ASC;`,
+    alternativeSolutions: [
+      `SELECT name,
+       salary,
+       RANK() OVER w AS rang,
+       DENSE_RANK() OVER w AS dichter_rang,
+       ROW_NUMBER() OVER (ORDER BY salary DESC, name ASC) AS zeilennummer
+FROM employee
+WINDOW w AS (ORDER BY salary DESC)
+ORDER BY salary DESC, name ASC;`,
+    ],
+    hints: [
+      'Bei Gleichständen (z. B. 900.000 kommt dreimal vor) vergibt `RANK()` die Ränge `1, 2, 2, 2, 5`, `DENSE_RANK()` dagegen `1, 2, 2, 2, 3`, und `ROW_NUMBER()` zählt eindeutig `1, 2, 3, 4, 5` (mit `name ASC` als Tie-Breaker).',
+    ],
+    solutionExplanation:
+      'Zeigt alle drei Ranking-Verhalten direkt an den Mehrfach-Gleichständen der `employee`-Tabelle (3× 900k, 2× 800k, 2× 750k, 5× 100k).',
+  },
 ];

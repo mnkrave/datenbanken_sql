@@ -176,7 +176,7 @@ export function DailyDashboard({
           </h1>
           <p className="hero-desc">
             Wähle gezielt ein Schema aus den Übungsblättern oder filtere nach Schwierigkeitsgrad und
-            SQL-Konzept (z. B. Allquantor, WITH RECURSIVE, Division, Window Functions).
+            SQL-Konzept (z. B. CASE WHEN, Allquantor, WITH RECURSIVE, Division, Window Functions).
           </p>
         </div>
       </section>

@@ -358,4 +358,88 @@ ORDER BY d.AbteilName ASC, Rang ASC;`,
     solutionExplanation:
       '`PARTITION BY a.AbteilNr` startet die Rangzählung für jede Abteilung separat bei 1.',
   },
+  {
+    id: 'unt-14-gehaltsklassen-anzahl',
+    schemaId: 'unternehmen',
+    title: 'Gehaltsklassen mit Anzahl und Durchschnittsgehalt',
+    source: 'Klausurtraining',
+    difficulty: 'Mittel',
+    topics: ['CASE WHEN', 'GROUP BY', 'COUNT', 'AVG', 'Unterabfrage'],
+    prompt:
+      'Teilen Sie alle Angestellten in Gehaltsklassen (`Gehaltsklasse`) ein: `Gehalt < 5500` → `\'Basis\'`, `Gehalt >= 5500 AND Gehalt < 7000` → `\'Mittel\'`, `Gehalt >= 7000` → `\'Spitze\'`. Geben Sie pro `Gehaltsklasse` die Anzahl der Angestellten (`Anzahl`) sowie das auf 2 Nachkommastellen gerundete Durchschnittsgehalt (`Durchschnittsgehalt`) aus, absteigend sortiert nach `Durchschnittsgehalt`.',
+    expectedColumns: ['Gehaltsklasse', 'Anzahl', 'Durchschnittsgehalt'],
+    orderMatters: true,
+    solutionSql: `SELECT t.Gehaltsklasse,
+       COUNT(*) AS Anzahl,
+       ROUND(AVG(t.Gehalt), 2) AS Durchschnittsgehalt
+FROM (
+  SELECT CASE
+           WHEN Gehalt < 5500 THEN 'Basis'
+           WHEN Gehalt < 7000 THEN 'Mittel'
+           ELSE 'Spitze'
+         END AS Gehaltsklasse,
+         Gehalt
+  FROM Angestellte
+) t
+GROUP BY t.Gehaltsklasse
+ORDER BY Durchschnittsgehalt DESC;`,
+    alternativeSolutions: [
+      `WITH Klassen AS (
+  SELECT CASE
+           WHEN Gehalt < 5500 THEN 'Basis'
+           WHEN Gehalt < 7000 THEN 'Mittel'
+           ELSE 'Spitze'
+         END AS Gehaltsklasse,
+         Gehalt
+  FROM Angestellte
+)
+SELECT Gehaltsklasse,
+       COUNT(*) AS Anzahl,
+       ROUND(AVG(Gehalt), 2) AS Durchschnittsgehalt
+FROM Klassen
+GROUP BY Gehaltsklasse
+ORDER BY Durchschnittsgehalt DESC;`,
+    ],
+    hints: [
+      'Standard-SQL-Muster: Berechnen Sie `CASE ... END AS Gehaltsklasse` in einer `FROM (...) t`-Unteranfrage (oder einer `WITH`-CTE), damit Sie außen sauber per `GROUP BY t.Gehaltsklasse` gruppieren können.',
+    ],
+    solutionExplanation:
+      'Spitze (2 Ang., Ø 7400,00), Mittel (3 Ang., Ø 6333,33), Basis (3 Ang., Ø 5166,67). Die Unteranfrage in `FROM` ist im SQL-Standard portabler als ein `SELECT`-Alias im `GROUP BY`, da `GROUP BY` logisch vor `SELECT` ausgewertet wird.',
+  },
+  {
+    id: 'unt-15-abweichung-abteilungsdurchschnitt',
+    schemaId: 'unternehmen',
+    title: 'Gehaltsabweichung vom Abteilungsdurchschnitt',
+    source: 'Klausurtraining',
+    difficulty: 'Mittel',
+    topics: ['Window Function', 'PARTITION BY', 'Partitions-Aggregat', 'WINDOW-Klausel'],
+    prompt:
+      'Geben Sie für jeden Angestellten dessen `Name`, `AbteilName`, `Gehalt`, das auf 2 Nachkommastellen gerundete Durchschnittsgehalt seiner Abteilung (`AbteilungsSchnitt`) sowie die auf 2 Nachkommastellen gerundete Abweichung zum Abteilungsdurchschnitt (`Abweichung` = `Gehalt - AVG(Gehalt)`) aus. Nutzen Sie eine Window-Funktion mit `PARTITION BY` (ohne `GROUP BY`, sodass alle Einzelzeilen erhalten bleiben). Sortieren Sie aufsteigend nach `AbteilName` und absteigend nach `Gehalt`.',
+    expectedColumns: ['Name', 'AbteilName', 'Gehalt', 'AbteilungsSchnitt', 'Abweichung'],
+    orderMatters: true,
+    solutionSql: `SELECT a.Name,
+       d.AbteilName,
+       a.Gehalt,
+       ROUND(AVG(a.Gehalt) OVER (PARTITION BY a.AbteilNr), 2) AS AbteilungsSchnitt,
+       ROUND(a.Gehalt - AVG(a.Gehalt) OVER (PARTITION BY a.AbteilNr), 2) AS Abweichung
+FROM Angestellte a
+JOIN Abteilung d ON a.AbteilNr = d.AbteilNr
+ORDER BY d.AbteilName ASC, a.Gehalt DESC;`,
+    alternativeSolutions: [
+      `SELECT a.Name,
+       d.AbteilName,
+       a.Gehalt,
+       ROUND(AVG(a.Gehalt) OVER w, 2) AS AbteilungsSchnitt,
+       ROUND(a.Gehalt - AVG(a.Gehalt) OVER w, 2) AS Abweichung
+FROM Angestellte a
+JOIN Abteilung d ON a.AbteilNr = d.AbteilNr
+WINDOW w AS (PARTITION BY a.AbteilNr)
+ORDER BY d.AbteilName ASC, a.Gehalt DESC;`,
+    ],
+    hints: [
+      'Ohne `ORDER BY` innerhalb von `OVER (PARTITION BY a.AbteilNr)` aggregiert `AVG(...)` über die gesamte Partition — im Gegensatz zu `GROUP BY` bleibt aber jede Mitarbeiterzeile einzeln erhalten.',
+    ],
+    solutionExplanation:
+      'Demonstriert das erste der drei Window-Konzepte (reine Partitionierung ohne Sortierung/Framing): Entwicklung Ø 6375,00 €, Datenbanken Ø 6133,33 €, Beratung Ø 5400,00 €.',
+  },
 ];
