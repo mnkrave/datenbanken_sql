@@ -446,12 +446,12 @@ ORDER BY Bahnhof ASC;`,
   {
     id: 'bahn-14-zugtyp-strecken-pivot',
     schemaId: 'bahn',
-    title: 'Kurz- vs. Langstrecken pro Zugtyp (Bedingte Aggregation)',
+    title: 'Kurz- vs. Langstrecken pro Zugtyp',
     source: 'Klausurtraining',
     difficulty: 'Klausurniveau',
     topics: ['CASE WHEN', 'Bedingte Aggregation', 'JOIN', 'GROUP BY', 'SUM'],
     prompt:
-      'Geben Sie für jeden `Zugtyp` in einer Zeile aus: `Zugtyp`, die Anzahl der Teilstrecken mit `Entfernung < 100` (`Kurzstrecken`), die Anzahl der Teilstrecken mit `Entfernung >= 100` (`Langstrecken`) sowie die Gesamtanzahl der Teilstrecken dieses Zugtyps (`Gesamt`). Sortieren Sie alphabetisch aufsteigend nach `Zugtyp`.',
+      'Geben Sie für jeden `Zugtyp` in einer Zeile aus: `Zugtyp`, die Anzahl der Teilstrecken mit weniger als 100 km Entfernung (`Kurzstrecken`), die Anzahl der Teilstrecken mit mindestens 100 km Entfernung (`Langstrecken`) sowie die Gesamtanzahl der Teilstrecken dieses Zugtyps (`Gesamt`). Sortieren Sie alphabetisch aufsteigend nach `Zugtyp`.',
     expectedColumns: ['Zugtyp', 'Kurzstrecken', 'Langstrecken', 'Gesamt'],
     orderMatters: true,
     solutionSql: `SELECT z.Zugtyp,
@@ -473,6 +473,7 @@ GROUP BY z.Zugtyp
 ORDER BY z.Zugtyp ASC;`,
     ],
     hints: [
+      'Kurzstrecken entsprechen `Entfernung < 100`, Langstrecken `Entfernung >= 100`.',
       'Für bedingte Zählung pro Gruppe nutzen Sie `SUM(CASE WHEN <Bedingung> THEN 1 ELSE 0 END)` oder `COUNT(CASE WHEN <Bedingung> THEN 1 END)` (da `COUNT` `NULL`-Werte ignoriert).',
     ],
     solutionExplanation:
@@ -481,12 +482,12 @@ ORDER BY z.Zugtyp ASC;`,
   {
     id: 'bahn-15-kumulierte-entfernung-preis',
     schemaId: 'bahn',
-    title: 'Laufende Summe: Kumulierte Entfernung & Preis pro Zugfahrt',
+    title: 'Kumulierte Entfernung & Preis pro Zugfahrt',
     source: 'Klausurtraining',
     difficulty: 'Mittel',
     topics: ['Window Function', 'PARTITION BY', 'Laufende Summe', 'ROWS BETWEEN'],
     prompt:
-      'Berechnen Sie für jede Teilstrecke entlang ihrer Zugfahrt `(ZugNr, Wochentag)` (chronologisch nach `AbfahrtZeit ASC`) die bis dahin kumulierte Entfernung (`KumEntfernung`) sowie den kumulierten Gesamtpreis (`KumPreis`) ab Fahrtbeginn bis einschließlich der aktuellen Teilstrecke. Geben Sie `ZugNr`, `Wochentag`, `vonBhf`, `nachBhf`, `Entfernung`, `KumEntfernung` und `KumPreis` aus, sortiert nach `ZugNr ASC, Wochentag ASC, AbfahrtZeit ASC`.',
+      'Berechnen Sie für jede Teilstrecke entlang ihrer Zugfahrt (gekennzeichnet durch `ZugNr` und `Wochentag`, chronologisch nach `AbfahrtZeit`) die bis dahin kumulierte Entfernung (`KumEntfernung`) sowie den kumulierten Gesamtpreis (`KumPreis`) ab Fahrtbeginn bis einschließlich der aktuellen Teilstrecke. Geben Sie `ZugNr`, `Wochentag`, `vonBhf`, `nachBhf`, `Entfernung`, `KumEntfernung` und `KumPreis` aus, aufsteigend sortiert nach `ZugNr`, `Wochentag` und `AbfahrtZeit`.',
     expectedColumns: ['ZugNr', 'Wochentag', 'vonBhf', 'nachBhf', 'Entfernung', 'KumEntfernung', 'KumPreis'],
     orderMatters: true,
     solutionSql: `SELECT ZugNr,

@@ -393,12 +393,12 @@ WHERE j.Preis > ALL (
   {
     id: 'weingut-14-lag-preisdifferenz-jahrgaenge',
     schemaId: 'weingut',
-    title: 'Preisänderung zum Vorgänger-Jahrgang mit LAG()',
+    title: 'Preisänderung zum Vorgänger-Jahrgang',
     source: 'Klausurtraining',
     difficulty: 'Mittel',
     topics: ['Window Function', 'PARTITION BY', 'LAG / LEAD', 'WINDOW-Klausel'],
     prompt:
-      'Bestimmen Sie für jeden Jahrgang eines Weins den Preis des zeitlich unmittelbar vorhergehenden Jahrgangs desselben Weins (`VorherigerPreis`, mittels `LAG()`) sowie die Preisänderung gegenüber diesem Vorgänger (`Preisdifferenz` = `Preis - VorherigerPreis`). Beim jeweils ersten Jahrgang eines Weins bleiben beide Spalten `NULL`. Geben Sie `Name` (des Weins), `Jahr`, `Preis`, `VorherigerPreis` und `Preisdifferenz` aus, sortiert nach `Name ASC, Jahr ASC`.',
+      'Bestimmen Sie für jeden Jahrgang eines Weins den Preis des zeitlich unmittelbar vorhergehenden erfassten Jahrgangs desselben Weins (`VorherigerPreis`) sowie die Preisänderung gegenüber diesem Vorgänger (`Preisdifferenz`, aktueller Preis minus vorheriger Preis). Beim jeweils ersten Jahrgang eines Weins bleiben beide Spalten leer (`NULL`). Geben Sie `Name` (des Weins), `Jahr`, `Preis`, `VorherigerPreis` und `Preisdifferenz` aus, aufsteigend sortiert nach `Name` und `Jahr`.',
     expectedColumns: ['Name', 'Jahr', 'Preis', 'VorherigerPreis', 'Preisdifferenz'],
     orderMatters: true,
     solutionSql: `SELECT w.Name,

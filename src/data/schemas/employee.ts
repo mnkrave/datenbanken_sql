@@ -436,12 +436,12 @@ SELECT n, fact FROM Factorials ORDER BY n ASC;`,
   {
     id: 'emp-15-rank-dense-rank-row-number',
     schemaId: 'employee',
-    title: 'RANK(), DENSE_RANK() und ROW_NUMBER() im Vergleich',
+    title: 'Gehaltsrangliste mit drei Rangarten',
     source: 'Klausurtraining',
     difficulty: 'Basis',
     topics: ['Window Function', 'RANK() OVER', 'DENSE_RANK', 'ROW_NUMBER'],
     prompt:
-      'Geben Sie für alle Mitarbeiter `name`, `salary` sowie drei Rangspalten nach absteigendem Gehalt aus: `rang` mit `RANK()` (Sprung nach Gleichstand), `dichter_rang` mit `DENSE_RANK()` (kein Sprung nach Gleichstand) und `zeilennummer` mit `ROW_NUMBER()` (eindeutig, bei gleichem Gehalt alphabetisch nach `name` aufsteigend aufgelöst). Sortieren Sie absteigend nach `salary` und bei Gleichstand aufsteigend nach `name`.',
+      'Geben Sie für alle Mitarbeiter `name`, `salary` sowie drei Rangspalten nach absteigendem Gehalt aus: `rang` (gleiches Gehalt erhält denselben Rang, mit Sprung nach Gleichständen), `dichter_rang` (gleiches Gehalt erhält denselben Rang, ohne Sprung nach Gleichständen) und `zeilennummer` (eindeutig fortlaufend, bei gleichem Gehalt alphabetisch aufsteigend nach `name`). Sortieren Sie absteigend nach `salary` und bei Gleichstand aufsteigend nach `name`.',
     expectedColumns: ['name', 'salary', 'rang', 'dichter_rang', 'zeilennummer'],
     orderMatters: true,
     solutionSql: `SELECT name,
@@ -462,6 +462,7 @@ WINDOW w AS (ORDER BY salary DESC)
 ORDER BY salary DESC, name ASC;`,
     ],
     hints: [
+      'Nutzen Sie die Window-Funktionen `RANK()`, `DENSE_RANK()` und `ROW_NUMBER()` jeweils mit `OVER (ORDER BY salary DESC)` (bzw. zusätzlich `name ASC` als Tie-Breaker bei `ROW_NUMBER()`).',
       'Bei Gleichständen (z. B. 900.000 kommt dreimal vor) vergibt `RANK()` die Ränge `1, 2, 2, 2, 5`, `DENSE_RANK()` dagegen `1, 2, 2, 2, 3`, und `ROW_NUMBER()` zählt eindeutig `1, 2, 3, 4, 5` (mit `name ASC` als Tie-Breaker).',
     ],
     solutionExplanation:

@@ -561,12 +561,12 @@ ORDER BY Rang ASC, Name ASC;`,
   {
     id: 'uni-14-semester-studienphase',
     schemaId: 'uni',
-    title: 'Studienphase je Student (CASE WHEN)',
+    title: 'Studienphase je Student',
     source: 'Klausurtraining',
     difficulty: 'Basis',
     topics: ['CASE WHEN', 'ORDER BY'],
     prompt:
-      'Ordnen Sie jeden Studenten anhand von `Semester` einer Studienphase (`Phase`) zu: `Semester <= 4` → `\'Grundstudium\'`, `Semester BETWEEN 5 AND 10` → `\'Hauptstudium\'`, sonst (`Semester > 10`) → `\'Langzeitstudium\'`. Geben Sie `Name`, `Semester` und `Phase` aus, sortiert absteigend nach `Semester` und bei Gleichstand aufsteigend nach `Name`.',
+      'Ordnen Sie jeden Studenten anhand von `Semester` einer Studienphase (`Phase`) zu: bis einschließlich 4. Semester als `\'Grundstudium\'`, vom 5. bis einschließlich 10. Semester als `\'Hauptstudium\'` und ab dem 11. Semester als `\'Langzeitstudium\'`. Geben Sie `Name`, `Semester` und `Phase` aus, sortiert absteigend nach `Semester` und bei Gleichstand aufsteigend nach `Name`.',
     expectedColumns: ['Name', 'Semester', 'Phase'],
     orderMatters: true,
     solutionSql: `SELECT Name,
@@ -590,7 +590,7 @@ FROM Studenten
 ORDER BY Semester DESC, Name ASC;`,
     ],
     hints: [
-      'Achten Sie auf die exakte Syntax: `CASE WHEN <Bedingung> THEN <Wert> ... ELSE <Default> END AS Phase` — der Spaltenalias steht erst hinter `END`.',
+      'Achten Sie auf die exakte Syntax: `CASE WHEN Semester <= 4 THEN \'Grundstudium\' WHEN Semester BETWEEN 5 AND 10 THEN \'Hauptstudium\' ELSE \'Langzeitstudium\' END AS Phase` — der Spaltenalias steht erst hinter `END`.',
     ],
     solutionExplanation:
       'Die `WHEN`-Zweige werden von oben nach unten ausgewertet: Xenokrates und Jonas landen im Langzeitstudium, Fichte/Aristoxenos/Schopenhauer im Hauptstudium und Carnap/Feuerbach/Theophrastos im Grundstudium.',
@@ -598,12 +598,12 @@ ORDER BY Semester DESC, Name ASC;`,
   {
     id: 'uni-15-gleitender-semester-schnitt-rows',
     schemaId: 'uni',
-    title: 'Gleitendes 3er-Fenster mit ROWS BETWEEN',
+    title: 'Gleitender Semester-Durchschnitt über 3 Studenten',
     source: 'Klausurtraining',
     difficulty: 'Mittel',
     topics: ['Window Function', 'ROWS BETWEEN', 'WINDOW-Klausel', 'AVG'],
     prompt:
-      'Berechnen Sie über alle Studenten in aufsteigender Reihenfolge der `MatrNr` ein zeilenbasiertes gleitendes 3er-Fenster (`ROWS BETWEEN 1 PRECEDING AND 1 FOLLOWING`): Geben Sie `MatrNr`, `Name`, `Semester`, die Anzahl der Tupel im aktuellen Fenster (`Fenstergroesse`) sowie den auf 2 Nachkommastellen gerundeten gleitenden Semester-Durchschnitt (`GleitenderSchnitt`) aus. Sortieren Sie aufsteigend nach `MatrNr`.',
+      'Betrachten Sie alle Studenten in aufsteigender Reihenfolge der `MatrNr`. Berechnen Sie für jeden Studenten auf Basis eines gleitenden Fensters aus dem vorherigen, dem aktuellen und dem nächsten Studenten (soweit vorhanden) die Anzahl der einbezogenen Studenten (`Fenstergroesse`) sowie den auf zwei Nachkommastellen gerundeten durchschnittlichen Semesterstand (`GleitenderSchnitt`). Geben Sie `MatrNr`, `Name`, `Semester`, `Fenstergroesse` und `GleitenderSchnitt` aus, aufsteigend sortiert nach `MatrNr`.',
     expectedColumns: ['MatrNr', 'Name', 'Semester', 'Fenstergroesse', 'GleitenderSchnitt'],
     orderMatters: true,
     solutionSql: `SELECT MatrNr,
@@ -628,6 +628,7 @@ ORDER BY MatrNr ASC;`,
     ],
     hints: [
       '`ROWS BETWEEN 1 PRECEDING AND 1 FOLLOWING` schließt die vorherige, aktuelle und nächste Zeile ein; an den Rändern (erste und letzte Zeile) schrumpft die `Fenstergroesse` automatisch auf 2.',
+      'Mit `WINDOW w AS (ORDER BY MatrNr ASC ROWS BETWEEN 1 PRECEDING AND 1 FOLLOWING)` können Sie das Fenster für `COUNT(*) OVER w` und `ROUND(AVG(Semester) OVER w, 2)` wiederverwenden.',
     ],
     solutionExplanation:
       'Zeigt zeilenbasiertes Framing (`ROWS`) inkl. Randverhalten (`Fenstergroesse` = 2 am Anfang/Ende, sonst 3) und Wiederverwendung über `WINDOW w AS (...)`.',

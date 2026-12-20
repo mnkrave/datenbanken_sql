@@ -366,7 +366,7 @@ ORDER BY d.AbteilName ASC, Rang ASC;`,
     difficulty: 'Mittel',
     topics: ['CASE WHEN', 'GROUP BY', 'COUNT', 'AVG', 'Unterabfrage'],
     prompt:
-      'Teilen Sie alle Angestellten in Gehaltsklassen (`Gehaltsklasse`) ein: `Gehalt < 5500` → `\'Basis\'`, `Gehalt >= 5500 AND Gehalt < 7000` → `\'Mittel\'`, `Gehalt >= 7000` → `\'Spitze\'`. Geben Sie pro `Gehaltsklasse` die Anzahl der Angestellten (`Anzahl`) sowie das auf 2 Nachkommastellen gerundete Durchschnittsgehalt (`Durchschnittsgehalt`) aus, absteigend sortiert nach `Durchschnittsgehalt`.',
+      'Teilen Sie alle Angestellten in drei Gehaltsklassen (`Gehaltsklasse`) ein: unter 5500 als `\'Basis\'`, von 5500 bis unter 7000 als `\'Mittel\'` und ab 7000 als `\'Spitze\'`. Geben Sie für jede Gehaltsklasse die Anzahl der Angestellten (`Anzahl`) sowie das auf zwei Nachkommastellen gerundete Durchschnittsgehalt (`Durchschnittsgehalt`) aus, absteigend sortiert nach `Durchschnittsgehalt`.',
     expectedColumns: ['Gehaltsklasse', 'Anzahl', 'Durchschnittsgehalt'],
     orderMatters: true,
     solutionSql: `SELECT t.Gehaltsklasse,
@@ -401,6 +401,7 @@ GROUP BY Gehaltsklasse
 ORDER BY Durchschnittsgehalt DESC;`,
     ],
     hints: [
+      'Bedingungen für die Klassenbildung: `Gehalt < 5500` → `\'Basis\'`, `Gehalt >= 5500 AND Gehalt < 7000` (bzw. `WHEN Gehalt < 7000`) → `\'Mittel\'`, `Gehalt >= 7000` → `\'Spitze\'`.',
       'Standard-SQL-Muster: Berechnen Sie `CASE ... END AS Gehaltsklasse` in einer `FROM (...) t`-Unteranfrage (oder einer `WITH`-CTE), damit Sie außen sauber per `GROUP BY t.Gehaltsklasse` gruppieren können.',
     ],
     solutionExplanation:
@@ -414,7 +415,7 @@ ORDER BY Durchschnittsgehalt DESC;`,
     difficulty: 'Mittel',
     topics: ['Window Function', 'PARTITION BY', 'Partitions-Aggregat', 'WINDOW-Klausel'],
     prompt:
-      'Geben Sie für jeden Angestellten dessen `Name`, `AbteilName`, `Gehalt`, das auf 2 Nachkommastellen gerundete Durchschnittsgehalt seiner Abteilung (`AbteilungsSchnitt`) sowie die auf 2 Nachkommastellen gerundete Abweichung zum Abteilungsdurchschnitt (`Abweichung` = `Gehalt - AVG(Gehalt)`) aus. Nutzen Sie eine Window-Funktion mit `PARTITION BY` (ohne `GROUP BY`, sodass alle Einzelzeilen erhalten bleiben). Sortieren Sie aufsteigend nach `AbteilName` und absteigend nach `Gehalt`.',
+      'Geben Sie für jeden Angestellten dessen `Name`, `AbteilName`, `Gehalt`, das auf zwei Nachkommastellen gerundete Durchschnittsgehalt seiner Abteilung (`AbteilungsSchnitt`) sowie die auf zwei Nachkommastellen gerundete Differenz zwischen eigenem Gehalt und Abteilungsdurchschnitt (`Abweichung`) aus. Sortieren Sie aufsteigend nach `AbteilName` und absteigend nach `Gehalt`.',
     expectedColumns: ['Name', 'AbteilName', 'Gehalt', 'AbteilungsSchnitt', 'Abweichung'],
     orderMatters: true,
     solutionSql: `SELECT a.Name,
@@ -438,6 +439,7 @@ ORDER BY d.AbteilName ASC, a.Gehalt DESC;`,
     ],
     hints: [
       'Ohne `ORDER BY` innerhalb von `OVER (PARTITION BY a.AbteilNr)` aggregiert `AVG(...)` über die gesamte Partition — im Gegensatz zu `GROUP BY` bleibt aber jede Mitarbeiterzeile einzeln erhalten.',
+      'Für die Abweichung berechnen Sie `ROUND(a.Gehalt - AVG(a.Gehalt) OVER (PARTITION BY a.AbteilNr), 2)` (oder über ein einmalig definiertes `WINDOW w AS (PARTITION BY a.AbteilNr)`).',
     ],
     solutionExplanation:
       'Demonstriert das erste der drei Window-Konzepte (reine Partitionierung ohne Sortierung/Framing): Entwicklung Ø 6375,00 €, Datenbanken Ø 6133,33 €, Beratung Ø 5400,00 €.',
