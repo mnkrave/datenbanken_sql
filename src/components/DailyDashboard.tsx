@@ -31,6 +31,7 @@ export function DailyDashboard({
   const [selectedSchema, setSelectedSchema] = useState<SchemaId | 'all'>('all');
   const [selectedDifficulty, setSelectedDifficulty] = useState<Difficulty | 'all'>('all');
   const [selectedTopic, setSelectedTopic] = useState<string>('all');
+  const [selectedStatus, setSelectedStatus] = useState<'all' | 'unsolved' | 'solved'>('all');
 
   const dailySolvedCount = dailyPlan.filter((e) => Boolean(solvedIds[e.id])).length;
   const dailyPct = Math.round((dailySolvedCount / dailyPlan.length) * 100);
@@ -161,10 +162,26 @@ export function DailyDashboard({
     );
   }
 
-  // CATALOG MODE: All 8 schemas & 54 exercises with filters
+  // CATALOG MODE: All 8 schemas & exercises with filters
   const filteredSchemas = ALL_SCHEMAS.filter(
     (s) => selectedSchema === 'all' || s.id === selectedSchema
   );
+
+  const catalogEntries = filteredSchemas
+    .map((schema) => {
+      const allForSchema = getExercisesForSchema(schema.id);
+      const filtered = allForSchema.filter((ex) => {
+        const matchDiff =
+          selectedDifficulty === 'all' || ex.difficulty === selectedDifficulty;
+        const matchTopic = selectedTopic === 'all' || ex.topics.includes(selectedTopic);
+        const solved = Boolean(solvedIds[ex.id]);
+        const matchStatus =
+          selectedStatus === 'all' || (selectedStatus === 'unsolved' ? !solved : solved);
+        return matchDiff && matchTopic && matchStatus;
+      });
+      return { schema, allForSchema, filtered };
+    })
+    .filter((entry) => entry.filtered.length > 0);
 
   return (
     <div>
@@ -230,78 +247,92 @@ export function DailyDashboard({
             ))}
           </select>
         </div>
+
+        <div className="filter-group">
+          <label htmlFor="filter-status">Status:</label>
+          <select
+            id="filter-status"
+            className="filter-select"
+            value={selectedStatus}
+            onChange={(e) => setSelectedStatus(e.target.value as 'all' | 'unsolved' | 'solved')}
+          >
+            <option value="all">Alle Aufgaben</option>
+            <option value="unsolved">Noch nicht gemacht</option>
+            <option value="solved">Bereits gelöst</option>
+          </select>
+        </div>
       </div>
 
-      <div className="schema-catalog">
-        {filteredSchemas.map((schema) => {
-          const allForSchema = getExercisesForSchema(schema.id);
-          const filtered = allForSchema.filter((ex) => {
-            const matchDiff =
-              selectedDifficulty === 'all' || ex.difficulty === selectedDifficulty;
-            const matchTopic = selectedTopic === 'all' || ex.topics.includes(selectedTopic);
-            return matchDiff && matchTopic;
-          });
+      {catalogEntries.length === 0 ? (
+        <div
+          className="schema-card"
+          style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: '2rem 1rem' }}
+        >
+          Keine Aufgaben passen zu den gewählten Filtern.
+        </div>
+      ) : (
+        <div className="schema-catalog">
+          {catalogEntries.map(({ schema, allForSchema, filtered }) => {
+            const solvedCount = allForSchema.filter((ex) => Boolean(solvedIds[ex.id])).length;
 
-          if (filtered.length === 0) return null;
-          const solvedCount = allForSchema.filter((ex) => Boolean(solvedIds[ex.id])).length;
-
-          return (
-            <article key={schema.id} className="schema-card">
-              <div className="schema-card-head">
-                <div>
-                  <h2 className="schema-card-title">{schema.title}</h2>
-                  <div className="schema-card-sheets">{schema.sheets}</div>
+            return (
+              <article key={schema.id} className="schema-card">
+                <div className="schema-card-head">
+                  <div>
+                    <h2 className="schema-card-title">{schema.title}</h2>
+                    <div className="schema-card-sheets">{schema.sheets}</div>
+                  </div>
+                  <span className="stat-chip">
+                    {solvedCount}/{allForSchema.length}
+                  </span>
                 </div>
-                <span className="stat-chip">
-                  {solvedCount}/{allForSchema.length}
-                </span>
-              </div>
 
-              <p className="schema-card-summary">{schema.summary}</p>
+                <p className="schema-card-summary">{schema.summary}</p>
 
-              <ul className="exercise-mini-list" role="list">
-                {filtered.map((ex) => {
-                  const solved = Boolean(solvedIds[ex.id]);
-                  return (
-                    <li key={ex.id}>
-                      <button
-                        type="button"
-                        className="exercise-mini-btn"
-                        onClick={() =>
-                          onStartExercise(ex.id, filtered, `${schema.shortTitle} (Katalog)`)
-                        }
-                      >
-                        <span className="exercise-mini-left">
-                          {solved ? (
-                            <CheckCircle2
-                              size={15}
-                              style={{ color: 'var(--success)', flexShrink: 0 }}
-                              aria-hidden="true"
-                            />
-                          ) : (
-                            <Circle
-                              size={15}
-                              style={{ color: 'var(--text-muted)', flexShrink: 0 }}
-                              aria-hidden="true"
-                            />
-                          )}
-                          <span className="exercise-mini-name">{ex.title}</span>
-                        </span>
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0 }}>
-                          <AmpelBadge status={ampel[ex.id]} compact />
-                          <span className={difficultyBadgeClass(ex.difficulty)}>
-                            {ex.difficulty}
+                <ul className="exercise-mini-list" role="list">
+                  {filtered.map((ex) => {
+                    const solved = Boolean(solvedIds[ex.id]);
+                    return (
+                      <li key={ex.id}>
+                        <button
+                          type="button"
+                          className="exercise-mini-btn"
+                          onClick={() =>
+                            onStartExercise(ex.id, filtered, `${schema.shortTitle} (Katalog)`)
+                          }
+                        >
+                          <span className="exercise-mini-left">
+                            {solved ? (
+                              <CheckCircle2
+                                size={15}
+                                style={{ color: 'var(--success)', flexShrink: 0 }}
+                                aria-hidden="true"
+                              />
+                            ) : (
+                              <Circle
+                                size={15}
+                                style={{ color: 'var(--text-muted)', flexShrink: 0 }}
+                                aria-hidden="true"
+                              />
+                            )}
+                            <span className="exercise-mini-name">{ex.title}</span>
                           </span>
-                        </span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </article>
-          );
-        })}
-      </div>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0 }}>
+                            <AmpelBadge status={ampel[ex.id]} compact />
+                            <span className={difficultyBadgeClass(ex.difficulty)}>
+                              {ex.difficulty}
+                            </span>
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </article>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
